@@ -1,43 +1,57 @@
 import { Response, NextFunction } from "express";
 import { AuthenticatedRequest } from "../types/index";
 import { getUserSubscriptionFromDb } from "../services/paymentService";
-import { PLAN_LIMITS } from "../types/subscription";
+import { getUsage, incrementUsage, UsageFeature } from "../services/usageService";
+import { PLAN_LIMITS, PlanFeatureLimits } from "../types/subscription";
+
+const LIMIT_FIELD: Record<UsageFeature, keyof PlanFeatureLimits> = {
+  categorize: "maxDailyAiCategorize",
+  chat: "maxDailyChat",
+  mindmap: "maxMonthlyMindmaps",
+  ideas: "maxMonthlyIdeas",
+};
+
+const MESSAGES: Record<UsageFeature, string> = {
+  categorize: "Günlük AI kategorilendirme limitine ulaştınız.",
+  chat: "Günlük AI asistan mesaj limitine ulaştınız.",
+  mindmap: "Bu ayki Bilgi Haritası limitine ulaştınız.",
+  ideas: "Bu ayki Fikir Üretici limitine ulaştınız.",
+};
 
 /**
- * Middleware that checks if user has remaining quota for AI operations based on their plan
+ * Enforces plan quotas for AI features. Users who bring their own Gemini key
+ * (x-gemini-api-key header) are not metered. Usage is recorded after the
+ * response finishes successfully.
  */
-export function checkAiUsageLimit(feature: "categorize" | "mindmap" | "ideas") {
+export function checkAiUsageLimit(feature: UsageFeature) {
   return async (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
     try {
-      const userId = req.user?.uid || "dev-anonymous-user";
-      const subscription = await getUserSubscriptionFromDb(userId);
+      if (req.headers["x-gemini-api-key"]) return next();
+
+      const uid = req.user?.uid;
+      if (!uid) {
+        return res.status(401).json({ error: "AI özelliklerini kullanmak için oturum gerekli." });
+      }
+
+      const subscription = await getUserSubscriptionFromDb(uid);
       const limits = PLAN_LIMITS[subscription.plan || "free"];
+      const max = limits[LIMIT_FIELD[feature]] as number;
 
-      // If user provided custom Gemini API Key in header, bypass server limits (BYOK model)
-      if (req.headers["x-gemini-api-key"]) {
-        return next();
-      }
-
-      // Check specific feature limit
-      if (feature === "mindmap" && limits.maxMonthlyMindmaps !== -1) {
-        // Free user monthly limit check
-        if (limits.maxMonthlyMindmaps <= 0) {
-          return res.status(403).json({
-            error: "Free paket limitine ulaştınız. Mind Map özelliğini sınırsız kullanmak için Pro pakete geçin veya Ayarlar'dan kendi Gemini API anahtarınızı tanımlayın.",
-            requiresUpgrade: true
+      if (max !== -1) {
+        const used = await getUsage(uid, feature);
+        if (used >= max) {
+          return res.status(402).json({
+            error: `${MESSAGES[feature]} Pro pakete geçebilir veya Ayarlar'dan kendi Gemini API anahtarınızı ekleyebilirsiniz.`,
+            requiresUpgrade: true,
+            used,
+            limit: max,
           });
         }
       }
 
-      if (feature === "ideas" && limits.maxMonthlyIdeas !== -1) {
-        if (limits.maxMonthlyIdeas <= 0) {
-          return res.status(403).json({
-            error: "Fikir Üretici kullanım sınırına ulaşıldı. Pro pakete geçerek sınırsız fikir sentezleyebilirsiniz.",
-            requiresUpgrade: true
-          });
-        }
-      }
-
+      res.on("finish", () => {
+        if (res.statusCode < 400) incrementUsage(uid, feature).catch(() => {});
+      });
       next();
     } catch (err) {
       next(err);

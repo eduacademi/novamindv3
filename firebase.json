@@ -1,0 +1,8 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-novamind-3bc09587-76d5-49bf-ab8a-1b15cb6b7482",
+      "rules": "firestore.rules"
+    }
+  ]
+}

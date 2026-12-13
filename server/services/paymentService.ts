@@ -1,7 +1,8 @@
 import crypto from "crypto";
-import { firebaseAdminApp } from "../config/firebase";
-import { getFirestore } from "firebase-admin/firestore";
-import { PlanType, UserSubscription, PLAN_LIMITS } from "../types/subscription";
+import { getAdminDb } from "../config/firebase";
+import { env } from "../config/env";
+import { safeEqual } from "../lib/security";
+import { PlanType, UserSubscription } from "../types/subscription";
 
 // Prices in TRY (Turkish Lira)
 export const PRICING_CONFIG = {
@@ -31,17 +32,20 @@ export function createShopierCheckoutSession(params: {
   const { userId, userEmail, plan, billingPeriod } = params;
   const config = PRICING_CONFIG[plan === "premium" ? "premium" : "pro"];
   const amount = billingPeriod === "yearly" ? config.yearlyPrice : config.monthlyPrice;
-  const platformOrderId = `NM_${plan.toUpperCase()}_${userId}_${Date.now()}`;
+  const platformOrderId = `NM_${plan.toUpperCase()}_${billingPeriod === "yearly" ? "Y" : "M"}_${userId}_${Date.now()}`;
 
-  const apiKey = process.env.SHOPIER_API_KEY || "";
-  const apiSecret = process.env.SHOPIER_API_SECRET || "";
+  const apiKey = env.shopierApiKey;
+  const apiSecret = env.shopierApiSecret;
 
-  // If Shopier credentials are not set, return simulated payment link for testing
+  // If Shopier credentials are not set, return simulated payment link (dev / explicit test mode only)
   if (!apiKey || !apiSecret) {
+    if (env.isProd && !env.allowTestCheckout) {
+      throw Object.assign(new Error("Ödeme sağlayıcısı henüz yapılandırılmadı."), { status: 503 });
+    }
     return {
       provider: "shopier",
       isTestMode: true,
-      checkoutUrl: `/api/subscription/test-checkout?orderId=${platformOrderId}&plan=${plan}&userId=${userId}`,
+      checkoutUrl: `/api/subscription/test-checkout?orderId=${encodeURIComponent(platformOrderId)}&plan=${plan}&userId=${encodeURIComponent(userId)}`,
       platformOrderId,
       amount,
       currency: "TRY"
@@ -92,8 +96,9 @@ export function createShopierCheckoutSession(params: {
  * Verify Shopier Webhook Signature
  */
 export function verifyShopierWebhookSignature(body: Record<string, any>): boolean {
-  const apiSecret = process.env.SHOPIER_API_SECRET;
-  if (!apiSecret) return true; // In dev mode without secret, accept webhook
+  const apiSecret = env.shopierApiSecret;
+  // Never accept unsigned webhooks in production.
+  if (!apiSecret) return !env.isProd;
 
   const { random_nr, platform_order_id, total_order_value, signature } = body;
   if (!random_nr || !platform_order_id || !total_order_value || !signature) return false;
@@ -103,7 +108,7 @@ export function verifyShopierWebhookSignature(body: Record<string, any>): boolea
     .update(`${random_nr}${platform_order_id}${total_order_value}${apiSecret}`)
     .digest("base64");
 
-  return signature === expectedSignature;
+  return typeof signature === "string" && safeEqual(signature, expectedSignature);
 }
 
 /**
@@ -132,8 +137,8 @@ export async function updateUserSubscriptionInDb(params: {
     customerEmail
   };
 
-  if (firebaseAdminApp) {
-    const db = getFirestore(firebaseAdminApp);
+  const db = getAdminDb();
+  if (db) {
     await db.collection("users").doc(userId).collection("subscription").doc("current").set(subscription, { merge: true });
     await db.collection("users").doc(userId).set({
       plan,
@@ -158,10 +163,10 @@ export async function getUserSubscriptionFromDb(userId: string): Promise<UserSub
     paymentProvider: "manual"
   };
 
-  if (!firebaseAdminApp) return defaultFreeSub;
+  const db = getAdminDb();
+  if (!db) return defaultFreeSub;
 
   try {
-    const db = getFirestore(firebaseAdminApp);
     const doc = await db.collection("users").doc(userId).collection("subscription").doc("current").get();
 
     if (doc.exists) {
@@ -178,4 +183,15 @@ export async function getUserSubscriptionFromDb(userId: string): Promise<UserSub
   }
 
   return defaultFreeSub;
+}
+
+/** Parses order ids of the form NM_<PLAN>_<M|Y>_<uid>_<ts>. */
+export function parseOrderId(orderId: string): { plan: PlanType; durationDays: number; userId: string } | null {
+  const parts = String(orderId || "").split("_");
+  if (parts.length < 5 || parts[0] !== "NM") return null;
+  const plan = parts[1].toLowerCase();
+  if (plan !== "pro" && plan !== "premium") return null;
+  const userId = parts.slice(3, -1).join("_");
+  if (!userId) return null;
+  return { plan, durationDays: parts[2] === "Y" ? 365 : 30, userId };
 }

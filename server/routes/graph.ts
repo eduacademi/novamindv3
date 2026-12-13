@@ -1,14 +1,14 @@
 import { Router } from "express";
-import { requireAuth, optionalAuth } from "../middleware/auth";
+import { requireAuth } from "../middleware/auth";
 import { syncCardToGraph, syncAllCardsToGraph, deleteCardFromGraph, getUserGraph } from "../services/graphService";
 import { AuthenticatedRequest } from "../types/index";
 
 const router = Router();
 
 // GET /api/graph - Fetch Knowledge Graph for current user from Neo4j
-router.get("/graph", optionalAuth, async (req: AuthenticatedRequest, res, next) => {
+router.get("/graph", requireAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const userId = req.user?.uid || "dev-anonymous-user";
+    const userId = req.user!.uid;
     const graphData = await getUserGraph(userId);
 
     if (!graphData) {
@@ -30,9 +30,9 @@ router.get("/graph", optionalAuth, async (req: AuthenticatedRequest, res, next) 
 });
 
 // POST /api/graph/sync - Sync a card or multiple cards into Neo4j
-router.post("/graph/sync", optionalAuth, async (req: AuthenticatedRequest, res, next) => {
+router.post("/graph/sync", requireAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const userId = req.user?.uid || "dev-anonymous-user";
+    const userId = req.user!.uid;
     const { card, cards } = req.body;
 
     if (cards && Array.isArray(cards)) {
@@ -52,9 +52,9 @@ router.post("/graph/sync", optionalAuth, async (req: AuthenticatedRequest, res, 
 });
 
 // DELETE /api/graph/card/:id - Delete a card from Neo4j
-router.delete("/graph/card/:id", optionalAuth, async (req: AuthenticatedRequest, res, next) => {
+router.delete("/graph/card/:id", requireAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const userId = req.user?.uid || "dev-anonymous-user";
+    const userId = req.user!.uid;
     const cardId = req.params.id;
 
     if (!cardId) {
