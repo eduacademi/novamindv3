@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { X, LogIn, Mail, Lock, Sparkles, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { loginWithGoogle, loginWithEmail, registerWithEmail } from "../lib/firebase";
+import { authErrorMessage } from "../lib/authErrors";
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -23,7 +24,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       toast.success("Google hesabınızla başarıyla giriş yapıldı!");
       onClose();
     } catch (err: any) {
-      toast.error(err?.message || "Google ile giriş başarısız.");
+      const msg = authErrorMessage(err);
+      if (msg) toast.error(msg);
     } finally {
       setIsLoading(false);
     }
@@ -47,47 +49,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
       }
       onClose();
     } catch (err: any) {
-      if (err?.code === "auth/operation-not-allowed") {
-        toast.error("Firebase Console'da E-posta/Şifre girişi henüz etkinleştirilmemiş. Lütfen Google ile Giriş yapın veya Firebase Console -> Authentication -> Sign-in method sayfasından Email/Password özelliğini açın.", { duration: 6000 });
-      } else if (err?.code === "auth/email-already-in-use") {
-        toast.error("Bu e-posta adresi zaten kullanımda.");
-      } else if (err?.code === "auth/wrong-password" || err?.code === "auth/user-not-found" || err?.code === "auth/invalid-credential") {
-        toast.error("E-posta veya şifre hatalı.");
-      } else {
-        toast.error(err?.message || "Giriş işlemi başarısız.");
-      }
+      const msg = authErrorMessage(err);
+      if (msg) toast.error(msg);
     } finally {
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-md bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden text-slate-100 flex flex-col">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full max-w-md bg-surface border border-border/80 rounded-2xl shadow-pop overflow-hidden text-fg flex flex-col">
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/40">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-background/40">
           <div className="flex items-center space-x-2">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-indigo-600 via-indigo-500 to-amber-500 flex items-center justify-center text-white font-bold">
-              ⚡
-            </div>
-            <h2 className="text-base font-bold text-white">
+            <img src="/favicon.svg" alt="" className="h-8 w-8 rounded-lg" />
+            <h2 className="text-base font-bold text-fg">
               NovaMind Hesabı {mode === "login" ? "Girişi" : "Oluştur"}
             </h2>
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-1.5 text-fg-muted hover:text-fg rounded-lg hover:bg-muted transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tab Toggle */}
-        <div className="flex border-b border-slate-800 bg-slate-950/20 p-1">
+        <div className="flex border-b border-border bg-background/20 p-1">
           <button
             onClick={() => setMode("login")}
             className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-all ${
-              mode === "login" ? "bg-indigo-600 text-white shadow-md" : "text-slate-400 hover:text-white"
+              mode === "login" ? "bg-primary text-white shadow-md" : "text-fg-muted hover:text-fg"
             }`}
           >
             Giriş Yap
@@ -95,7 +88,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           <button
             onClick={() => setMode("register")}
             className={`flex-1 py-2 text-xs font-semibold rounded-xl transition-all ${
-              mode === "register" ? "bg-indigo-600 text-white shadow-md" : "text-slate-400 hover:text-white"
+              mode === "register" ? "bg-primary text-white shadow-md" : "text-fg-muted hover:text-fg"
             }`}
           >
             Kayıt Ol
@@ -108,7 +101,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           <button
             onClick={handleGoogleAuth}
             disabled={isLoading}
-            className="w-full py-3 bg-white hover:bg-slate-100 text-slate-900 font-bold text-xs rounded-xl flex items-center justify-center space-x-2 shadow-md transition-all cursor-pointer"
+            className="w-full py-3 bg-surface hover:bg-muted text-fg font-bold text-xs rounded-xl flex items-center justify-center space-x-2 shadow-md transition-all cursor-pointer"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -120,38 +113,38 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
           </button>
 
           <div className="flex items-center my-3">
-            <div className="flex-1 border-t border-slate-800"></div>
-            <span className="px-3 text-[10px] text-slate-500 uppercase tracking-widest font-semibold">veya E-posta ile</span>
-            <div className="flex-1 border-t border-slate-800"></div>
+            <div className="flex-1 border-t border-border"></div>
+            <span className="px-3 text-[10px] text-fg-subtle uppercase tracking-widest font-semibold">veya E-posta ile</span>
+            <div className="flex-1 border-t border-border"></div>
           </div>
 
           <form onSubmit={handleEmailSubmit} className="space-y-3">
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">E-posta Adresi</label>
+              <label className="block text-xs font-medium text-fg-muted mb-1">E-posta Adresi</label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                <Mail className="w-4 h-4 text-fg-subtle absolute left-3.5 top-3" />
                 <input
                   type="email"
                   required
                   placeholder="ornek@domain.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 text-xs focus:outline-none focus:border-indigo-500"
+                  className="w-full pl-10 pr-4 py-2.5 bg-background border border-border rounded-xl text-fg text-xs focus:outline-none focus:border-primary"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-300 mb-1">Şifre</label>
+              <label className="block text-xs font-medium text-fg-muted mb-1">Şifre</label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-500 absolute left-3.5 top-3" />
+                <Lock className="w-4 h-4 text-fg-subtle absolute left-3.5 top-3" />
                 <input
                   type="password"
                   required
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl text-slate-100 text-xs focus:outline-none focus:border-indigo-500"
+                  className="w-full pl-10 pr-4 py-2.5 bg-background border border-border rounded-xl text-fg text-xs focus:outline-none focus:border-primary"
                 />
               </div>
             </div>
@@ -159,7 +152,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
             <button
               type="submit"
               disabled={isLoading}
-              className="w-full py-3 bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-600/30 transition-all cursor-pointer flex items-center justify-center space-x-1.5"
+              className="w-full py-3 bg-primary hover:bg-primary text-white font-bold text-xs rounded-xl shadow-lg shadow-primary/30 transition-all cursor-pointer flex items-center justify-center space-x-1.5"
             >
               {mode === "login" ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
               <span>{isLoading ? "İşleniyor..." : mode === "login" ? "Giriş Yap" : "Hesap Oluştur"}</span>
@@ -168,8 +161,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose }) => {
         </div>
 
         {/* Footer Note */}
-        <div className="px-6 py-3 bg-slate-950/60 border-t border-slate-800 text-[10px] text-slate-400 text-center">
-          Verileriniz Firebase 256-bit şifreleme ve kişisel bulut hesabınız altında izole edilir.
+        <div className="px-6 py-3 bg-background/60 border-t border-border text-[10px] text-fg-muted text-center">
+          Giriş yaparak verilerini tüm cihazlarında senkronize edersin. Verilerin yalnızca senin hesabına aittir.
         </div>
       </div>
     </div>

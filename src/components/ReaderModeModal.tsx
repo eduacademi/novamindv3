@@ -25,37 +25,37 @@ export const ReaderModeModal: React.FC<ReaderModeModalProps> = ({ card, onClose 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="w-full max-w-3xl bg-slate-900 border border-slate-700/80 rounded-3xl shadow-2xl overflow-hidden text-slate-100 flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="w-full max-w-3xl bg-surface border border-border/80 rounded-2xl shadow-pop overflow-hidden text-fg flex flex-col max-h-[90vh]">
         {/* Top Control Bar */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 bg-slate-950/40">
+        <div className="flex items-center justify-between px-6 py-4 border-b border-border bg-background/40">
           <div className="flex items-center space-x-2">
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-500/20 text-indigo-300 border border-indigo-500/30">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-primary/20 text-primary-soft-fg border border-primary/30">
               {card.platform || "WEB"}
             </span>
-            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-800 text-slate-300 border border-slate-700">
+            <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-muted text-fg-muted border border-border">
               {card.category || "Genel Kütüphane"}
             </span>
           </div>
 
           <div className="flex items-center space-x-3">
             {/* Font Size Selector */}
-            <div className="flex items-center space-x-1 bg-slate-800/80 p-1 rounded-xl border border-slate-700 text-xs">
+            <div className="flex items-center space-x-1 bg-muted/80 p-1 rounded-xl border border-border text-xs">
               <button
                 onClick={() => setFontSize("sm")}
-                className={`px-2 py-0.5 rounded-lg transition-colors ${fontSize === "sm" ? "bg-indigo-600 text-white font-bold" : "text-slate-400 hover:text-white"}`}
+                className={`px-2 py-0.5 rounded-lg transition-colors ${fontSize === "sm" ? "bg-primary text-white font-bold" : "text-fg-muted hover:text-fg"}`}
               >
                 A-
               </button>
               <button
                 onClick={() => setFontSize("base")}
-                className={`px-2 py-0.5 rounded-lg transition-colors ${fontSize === "base" ? "bg-indigo-600 text-white font-bold" : "text-slate-400 hover:text-white"}`}
+                className={`px-2 py-0.5 rounded-lg transition-colors ${fontSize === "base" ? "bg-primary text-white font-bold" : "text-fg-muted hover:text-fg"}`}
               >
                 A
               </button>
               <button
                 onClick={() => setFontSize("lg")}
-                className={`px-2 py-0.5 rounded-lg transition-colors ${fontSize === "lg" ? "bg-indigo-600 text-white font-bold" : "text-slate-400 hover:text-white"}`}
+                className={`px-2 py-0.5 rounded-lg transition-colors ${fontSize === "lg" ? "bg-primary text-white font-bold" : "text-fg-muted hover:text-fg"}`}
               >
                 A+
               </button>
@@ -64,7 +64,7 @@ export const ReaderModeModal: React.FC<ReaderModeModalProps> = ({ card, onClose 
             {/* Copy Link */}
             <button
               onClick={handleCopyLink}
-              className="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors cursor-pointer"
+              className="p-2 text-fg-muted hover:text-fg bg-muted hover:bg-muted-strong rounded-xl border border-border transition-colors cursor-pointer"
               title="Bağlantıyı Kopyala"
             >
               {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
@@ -76,7 +76,7 @@ export const ReaderModeModal: React.FC<ReaderModeModalProps> = ({ card, onClose 
                 href={card.url}
                 target="_blank"
                 rel="noreferrer"
-                className="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors"
+                className="p-2 text-fg-muted hover:text-fg bg-muted hover:bg-muted-strong rounded-xl border border-border transition-colors"
                 title="Orijinal Bağlantıyı Aç"
               >
                 <ExternalLink className="w-4 h-4" />
@@ -86,7 +86,7 @@ export const ReaderModeModal: React.FC<ReaderModeModalProps> = ({ card, onClose 
             {/* Close */}
             <button
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-xl border border-slate-700 transition-colors cursor-pointer"
+              className="p-2 text-fg-muted hover:text-fg bg-muted hover:bg-muted-strong rounded-xl border border-border transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -97,12 +97,12 @@ export const ReaderModeModal: React.FC<ReaderModeModalProps> = ({ card, onClose 
         <div className="p-6 md:p-10 overflow-y-auto space-y-6">
           {/* Header & Meta */}
           <div>
-            <h1 className="text-2xl md:text-3xl font-bold font-serif text-white leading-tight mb-3">
+            <h1 className="text-2xl md:text-3xl font-bold text-fg leading-tight mb-3">
               {card.title || "İsimsiz İçerik"}
             </h1>
-            <div className="flex items-center space-x-4 text-xs text-slate-400">
+            <div className="flex items-center space-x-4 text-xs text-fg-muted">
               <span className="flex items-center space-x-1">
-                <Clock className="w-3.5 h-3.5 text-indigo-400" />
+                <Clock className="w-3.5 h-3.5 text-primary-soft-fg" />
                 <span>Tahmini {readingTimeMinutes} dk okuma</span>
               </span>
               <span>•</span>
@@ -112,7 +112,7 @@ export const ReaderModeModal: React.FC<ReaderModeModalProps> = ({ card, onClose 
 
           {/* Cover Image if available */}
           {card.thumbnail_url && (
-            <div className="rounded-2xl overflow-hidden border border-slate-800 shadow-xl max-h-72">
+            <div className="rounded-2xl overflow-hidden border border-border shadow-pop max-h-72">
               <img
                 src={card.thumbnail_url}
                 alt="Kapak Görseli"
@@ -122,12 +122,12 @@ export const ReaderModeModal: React.FC<ReaderModeModalProps> = ({ card, onClose 
           )}
 
           {/* AI Insights & Summary Block */}
-          <div className="p-5 rounded-2xl bg-gradient-to-r from-indigo-950/40 via-slate-900 to-slate-900 border border-indigo-500/30">
-            <div className="flex items-center space-x-2 text-xs font-bold text-indigo-400 uppercase tracking-wider mb-2">
+          <div className="p-5 rounded-2xl bg-surface border border-border">
+            <div className="flex items-center space-x-2 text-xs font-bold text-primary-soft-fg uppercase tracking-wider mb-2">
               <Sparkles className="w-4 h-4 text-amber-400" />
               <span>NovaMind AI İçerik Özeti</span>
             </div>
-            <p className="text-xs md:text-sm text-slate-300 font-light leading-relaxed">
+            <p className="text-xs md:text-sm text-fg-muted font-light leading-relaxed">
               {card.description || "Bu içerik için henüz ayrıntılı bir açıklama eklenmemiş. Ancak bağlantınızı zihin haritanız üzerinden inceleyebilirsiniz."}
             </p>
           </div>
@@ -146,7 +146,7 @@ export const ReaderModeModal: React.FC<ReaderModeModalProps> = ({ card, onClose 
           {card.tags && card.tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5 pt-2">
               {card.tags.map((t) => (
-                <span key={t} className="px-2.5 py-1 rounded-xl bg-slate-800 text-slate-300 text-xs font-medium border border-slate-700/80">
+                <span key={t} className="px-2.5 py-1 rounded-xl bg-muted text-fg-muted text-xs font-medium border border-border/80">
                   #{t}
                 </span>
               ))}
@@ -155,9 +155,9 @@ export const ReaderModeModal: React.FC<ReaderModeModalProps> = ({ card, onClose 
         </div>
 
         {/* Reader Footer */}
-        <div className="px-6 py-3 bg-slate-950/60 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+        <div className="px-6 py-3 bg-background/60 border-t border-border flex items-center justify-between text-xs text-fg-muted">
           <div className="flex items-center space-x-2">
-            <BookOpen className="w-4 h-4 text-indigo-400" />
+            <BookOpen className="w-4 h-4 text-primary-soft-fg" />
             <span>Reader Mode • Odaklanmış Temiz Okuma</span>
           </div>
           <span>NovaMind Smart Reader</span>

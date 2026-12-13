@@ -62,8 +62,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     },
     {
       name: "X (Twitter)",
-      icon: <Twitter className="w-5 h-5 text-zinc-800" />,
-      bgColor: "bg-zinc-100 hover:bg-zinc-200 border-zinc-300 text-zinc-900",
+      icon: <Twitter className="w-5 h-5 text-fg" />,
+      bgColor: "bg-muted hover:bg-muted-strong border-border-strong text-fg",
       href: `https://twitter.com/intent/tweet?text=${encodedTitle}&url=${encodedUrl}`,
     },
     {
@@ -75,7 +75,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
     {
       name: "Facebook",
       icon: <Facebook className="w-5 h-5 text-blue-700" />,
-      bgColor: "bg-indigo-50 hover:bg-indigo-100 border-indigo-200 text-indigo-900",
+      bgColor: "bg-primary-soft hover:bg-primary-soft border-primary/30 text-primary",
       href: `https://www.facebook.com/sharer/sharer.php?u=${encodedUrl}`,
     },
     {
@@ -87,25 +87,25 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
       <div className="fixed inset-0" onClick={onClose} />
 
-      <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col my-auto">
+      <div className="relative w-full max-w-md bg-surface border border-border rounded-2xl shadow-pop overflow-hidden z-10 flex flex-col my-auto">
         {/* Header */}
-        <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
+        <div className="px-5 py-4 bg-surface text-fg flex items-center justify-between border-b border-border">
           <div className="flex items-center space-x-2.5">
-            <div className="p-2 bg-indigo-600/30 border border-indigo-500/30 rounded-xl text-indigo-400">
+            <div className="p-2 bg-primary/30 border border-primary/30 rounded-xl text-primary-soft-fg">
               <Share2 className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-white">İçeriği Paylaş</h3>
-              <p className="text-[11px] text-slate-400">Platform veya bağlantı seçin</p>
+              <h3 className="font-bold text-sm text-fg">İçeriği Paylaş</h3>
+              <p className="text-[11px] text-fg-muted">Platform veya bağlantı seçin</p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white rounded-xl transition-colors"
+            className="p-1.5 bg-muted hover:bg-muted-strong text-fg-muted hover:text-fg rounded-xl transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
@@ -113,19 +113,19 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
         <div className="p-5 space-y-4">
           {/* Title & Link preview box */}
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-2xl space-y-1">
-            <div className="flex items-center space-x-1.5 text-xs font-bold text-slate-800 line-clamp-1">
-              <Link2 className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+          <div className="p-3 bg-muted border border-border rounded-2xl space-y-1">
+            <div className="flex items-center space-x-1.5 text-xs font-bold text-fg line-clamp-1">
+              <Link2 className="w-3.5 h-3.5 text-primary shrink-0" />
               <span>{title}</span>
             </div>
-            <p className="text-[11px] text-slate-500 truncate font-mono">{url}</p>
+            <p className="text-[11px] text-fg-subtle truncate font-mono">{url}</p>
           </div>
 
           {/* Native Web Share Button (if available) */}
           {typeof navigator !== "undefined" && "share" in navigator && (
             <button
               onClick={handleNativeShare}
-              className="w-full py-2.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-2xl text-xs flex items-center justify-center space-x-2 transition-all shadow-md hover:shadow-indigo-500/20"
+              className="w-full py-2.5 px-4 bg-primary hover:bg-primary-hover text-white font-bold rounded-2xl text-xs flex items-center justify-center space-x-2 transition-all shadow-md hover:shadow-primary/20"
             >
               <Share2 className="w-4 h-4" />
               <span>Sistem Paylaşım Menüsünü Aç (Mobil / Cihaz)</span>
@@ -134,7 +134,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
 
           {/* Share Grid */}
           <div>
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block mb-2">
+            <span className="text-[11px] font-bold text-fg-muted uppercase tracking-wider block mb-2">
               Sosyal Platformlarda Paylaş
             </span>
             <div className="grid grid-cols-2 gap-2.5">
@@ -144,7 +144,7 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                   href={item.href}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`p-3 rounded-2xl border ${item.bgColor} flex items-center space-x-2.5 text-xs font-semibold transition-transform active:scale-95 shadow-sm`}
+                  className={`p-3 rounded-2xl border ${item.bgColor} flex items-center space-x-2.5 text-xs font-semibold transition-transform active:scale-95 shadow-card`}
                 >
                   {item.icon}
                   <span className="truncate">{item.name}</span>
@@ -154,8 +154,8 @@ export const ShareModal: React.FC<ShareModalProps> = ({
           </div>
 
           {/* Direct Copy Section */}
-          <div className="pt-2 border-t border-slate-100 space-y-2">
-            <span className="text-[11px] font-bold text-slate-400 uppercase tracking-wider block">
+          <div className="pt-2 border-t border-border space-y-2">
+            <span className="text-[11px] font-bold text-fg-muted uppercase tracking-wider block">
               Bağlantı & Not Kopyala
             </span>
             <div className="flex items-center space-x-2">
@@ -163,14 +163,14 @@ export const ShareModal: React.FC<ShareModalProps> = ({
                 type="text"
                 readOnly
                 value={shareText.replace(/\n+/g, " ")}
-                className="flex-1 px-3 py-2 bg-slate-100 border border-slate-200 rounded-xl text-xs font-mono text-slate-600 truncate focus:outline-none"
+                className="flex-1 px-3 py-2 bg-muted border border-border rounded-xl text-xs font-mono text-fg-muted truncate focus:outline-none"
               />
               <button
                 onClick={handleCopy}
                 className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center space-x-1.5 transition-all shrink-0 ${
                   copied
                     ? "bg-emerald-600 text-white shadow-md shadow-emerald-600/20"
-                    : "bg-slate-900 hover:bg-slate-800 text-white"
+                    : "bg-surface hover:bg-muted text-white"
                 }`}
               >
                 {copied ? (

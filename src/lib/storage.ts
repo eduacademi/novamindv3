@@ -229,7 +229,7 @@ export function saveSavedIdeas(ideas: IdeaResult[]): void {
 
 const INITIAL_REMINDERS: ReminderItem[] = [
  {
- id: "rem-1",
+ id: "sample-rem-1",
  title: "Cold Brew Kahve Filtresi Temizliği & Demleme Kontrolü",
  due_date: new Date(Date.now() + 86400000).toISOString().split("T")[0],
  due_time: "10:00",
@@ -239,7 +239,7 @@ const INITIAL_REMINDERS: ReminderItem[] = [
  created_at: Date.now() - 3600000 * 5
  },
  {
- id: "rem-2",
+ id: "sample-rem-2",
  title: "Haftalık Kitap Okuma & Şiir Notları Taraması",
  due_date: new Date(Date.now() + 86400000 * 3).toISOString().split("T")[0],
  due_time: "20:00",
@@ -337,4 +337,23 @@ export function importBackupJSON(jsonString: string): { success: boolean; cardsC
  } catch (err: any) {
  return { success: false, cardsCount: 0, shoppingCount: 0, message: `İçe aktarma hatası: ${err?.message || "JSON okunamadı"}` };
  }
+}
+
+/** Demo items shipped for first-time visitors (never uploaded to the cloud). */
+export function isSampleId(id: string): boolean {
+  return id.startsWith("sample-");
+}
+
+/** Removes all user content from this device (used on sign-out). */
+export function clearLocalUserData(): void {
+  try {
+    localStorage.setItem(CARDS_STORAGE_KEY, "[]");
+    localStorage.setItem(REMINDERS_STORAGE_KEY, "[]");
+    localStorage.setItem(PROJECTS_STORAGE_KEY, "[]");
+    localStorage.removeItem(MINDMAP_STORAGE_KEY);
+    localStorage.removeItem(IDEAS_STORAGE_KEY);
+    localStorage.removeItem(SHOPPING_STORAGE_KEY);
+  } catch (err) {
+    console.error("Error clearing local data", err);
+  }
 }

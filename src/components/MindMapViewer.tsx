@@ -32,6 +32,7 @@ import { Card, MindMapData, MindMapNode, Platform } from "../types";
 import { getCachedMindMap, saveCachedMindMap } from "../lib/storage";
 import { decodeHTMLEntities } from "../lib/textHelper";
 import { PLATFORMS } from "../lib/platformHelper";
+import { apiFetch } from "../lib/api";
 
 interface MindMapViewerProps {
   cards: Card[];
@@ -119,7 +120,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
   // Sync cards with Neo4j Graph DB in the background
   useEffect(() => {
     if (cards.length > 0) {
-      fetch("/api/graph/sync", {
+      apiFetch("/api/graph/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ cards }),
@@ -137,7 +138,8 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
   // Canvas State & Controls
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [zoomLevel, setZoomLevel] = useState(1);
-  const [isDarkMode, setIsDarkMode] = useState(true);
+  // Canvas follows the app theme (class on <html>).
+  const isDarkMode = typeof document !== "undefined" && document.documentElement.classList.contains("dark");
   const [hoveredNodeId, setHoveredNodeId] = useState<string | null>(null);
   const hoveredNodeIdRef = useRef<string | null>(null);
   const selectedGraphNodeRef = useRef<GraphNode | null>(null);
@@ -205,9 +207,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
   // Generate initial mindmap if none exists
   useEffect(() => {
-    if (!mindmapData && cards.length >= 2 && !isLoading) {
-      handleGenerateMindMap();
-    }
+    // AI hierarchy is generated on demand (button), the local graph works offline.
   }, []);
 
   useEffect(() => {
@@ -231,11 +231,10 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
     }
 
     try {
-      const response = await fetch("/api/gemini/mindmap", {
+      const response = await apiFetch("/api/gemini/mindmap", {
         method: "POST",
         headers: {
-          "Content-Type": "application/json",
-          "x-gemini-api-key": localStorage.getItem("x-gemini-api-key") || ""
+          "Content-Type": "application/json"
         },
         body: JSON.stringify({ cards: targetCards }),
       });
@@ -590,12 +589,21 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.scale(dpr, dpr); // Normalise DPR to CSS pixels
 
-      // Background color (Warm Parşömen Dot Grid)
-      ctx.fillStyle = "#E9DFC4";
+      const css = getComputedStyle(document.documentElement);
+      const tok = (name: string, fallback: string) => css.getPropertyValue(name).trim() || fallback;
+      const C = {
+        bg: tok("--nm-muted", "#f1f2f5"),
+        surface: tok("--nm-surface", "#ffffff"),
+        border: tok("--nm-border-strong", "#cfd3dc"),
+        fgMuted: tok("--nm-fg-muted", "#555b6e"),
+        primary: tok("--nm-primary", "#5b4ff5"),
+      };
+      // Background with subtle dot grid
+      ctx.fillStyle = C.bg;
       ctx.fillRect(0, 0, width, height);
 
       // Draw subtle grid dots
-      ctx.fillStyle = "rgba(0, 0, 0, 0.08)";
+      ctx.fillStyle = isDarkMode ? "rgba(255, 255, 255, 0.06)" : "rgba(0, 0, 0, 0.07)";
       const dotSpacing = 20;
       for (let x = 0; x < width; x += dotSpacing) {
         for (let y = 0; y < height; y += dotSpacing) {
@@ -649,17 +657,17 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
         ctx.beginPath();
         ctx.moveTo(sourceNode.x + 2, sourceNode.y + 3);
         ctx.lineTo(currentX + 2, currentY + 3);
-        ctx.strokeStyle = "rgba(40, 30, 15, 0.15)";
-        ctx.lineWidth = isHighlighted ? 3 : 2;
-        ctx.stroke();
+        ctx.strokeStyle = "rgba(0, 0, 0, 0)";
 
         // Draw Crimson Red Thread Line
         ctx.beginPath();
         ctx.moveTo(sourceNode.x, sourceNode.y);
         ctx.lineTo(currentX, currentY);
-        ctx.strokeStyle = isDimmed ? "rgba(169, 50, 38, 0.2)" : (isHighlighted ? "#C0392B" : "#A93226");
-        ctx.lineWidth = isHighlighted ? 2.5 : 1.8;
+        ctx.strokeStyle = C.primary;
+        ctx.globalAlpha = isDimmed ? 0.15 : isHighlighted ? 0.9 : 0.45;
+        ctx.lineWidth = isHighlighted ? 2.5 : 1.6;
         ctx.stroke();
+        ctx.globalAlpha = 1;
       });
 
       // 4. Draw Visible Nodes as Pins on Detective Board
@@ -683,44 +691,24 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
         // Node Paper Shadow
         ctx.beginPath();
         ctx.arc(node.x + 2, node.y + 4, currentRadius, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(40, 30, 15, 0.18)";
+        ctx.fillStyle = isDarkMode ? "rgba(0, 0, 0, 0.35)" : "rgba(16, 24, 40, 0.08)";
         ctx.fill();
 
-        // Node Paper Body (#FBF7EC Cream Paper)
+        // Node Body (#FBF7EC Cream Paper)
         ctx.beginPath();
         ctx.arc(node.x, node.y, currentRadius, 0, Math.PI * 2);
-        ctx.fillStyle = isSelected ? "#F4EFE6" : "#FBF7EC";
+        ctx.fillStyle = C.surface;
         if (!isMatched) ctx.globalAlpha = 0.35;
         ctx.fill();
         ctx.lineWidth = isHovered || isSelected ? 2.5 : 1.5;
-        ctx.strokeStyle = isSelected ? "#D85A30" : (isHovered ? "#6B5A47" : "#DCD0B9");
+        ctx.strokeStyle = isSelected ? C.primary : (isHovered ? C.fgMuted : C.border);
         ctx.stroke();
         ctx.globalAlpha = 1.0;
 
         // Inner Category Accent Circle
         ctx.beginPath();
         ctx.arc(node.x, node.y, currentRadius * 0.42, 0, Math.PI * 2);
-        ctx.fillStyle = node.color || "#D85A30";
-        ctx.fill();
-
-        // 3D Red Pushpin at top center of node
-        const pinX = node.x;
-        const pinY = node.y - currentRadius * 0.85;
-
-        // Pushpin Shadow
-        ctx.beginPath();
-        ctx.arc(pinX + 1.5, pinY + 2, 5, 0, Math.PI * 2);
-        ctx.fillStyle = "rgba(40, 30, 15, 0.3)";
-        ctx.fill();
-
-        // Pushpin Body
-        ctx.beginPath();
-        ctx.arc(pinX, pinY, 4.5, 0, Math.PI * 2);
-        const pinGrad = ctx.createRadialGradient(pinX - 1.5, pinY - 1.5, 0.5, pinX, pinY, 4.5);
-        pinGrad.addColorStop(0, "#F0997B");
-        pinGrad.addColorStop(0.7, "#D85A30");
-        pinGrad.addColorStop(1, "#993C1D");
-        ctx.fillStyle = pinGrad;
+        ctx.fillStyle = node.color || C.primary;
         ctx.fill();
 
         // Child Branch Expand / Collapse Badge
@@ -988,24 +976,24 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
     const showCardBadge = matchingCards.length >= 2; // Hide "1 Kart" noise
 
     return (
-      <div key={node.id} className="relative pl-5 sm:pl-7 border-l-2 border-[#DCD0B9] my-2">
+      <div key={node.id} className="relative pl-5 sm:pl-7 border-l-2 border-border my-2">
         
         {/* Horizontal Connector Arm */}
-        <div className="absolute -left-[2px] top-5 w-4 h-0.5 bg-[#DCD0B9]" />
+        <div className="absolute -left-[2px] top-5 w-4 h-0.5 bg-muted-strong" />
 
         <div
           onClick={() => setSelectedAiNode(node)}
           className={`group cursor-pointer p-3.5 rounded-xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
             depth === 0
-              ? "bg-[#EBE2D0] border-[#DCD0B9] shadow-2xs text-[#3A2E22]"
-              : "bg-[#FBF7EC] border-[#DCD0B9] hover:border-[#D85A30] hover:bg-white text-[#3A2E22] shadow-2xs"
+              ? "bg-muted border-border shadow-card text-fg"
+              : "bg-surface border-border hover:border-primary hover:bg-surface text-fg shadow-card"
           }`}
         >
           <div className="flex items-center space-x-3 min-w-0">
             {hasChildren ? (
               <button
                 onClick={(e) => toggleNodeCollapse(node.id, e)}
-                className="p-1 hover:bg-[#E2D6C0] rounded text-[#6B5A47] transition-colors cursor-pointer shrink-0"
+                className="p-1 hover:bg-muted-strong rounded text-fg-muted transition-colors cursor-pointer shrink-0"
               >
                 {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </button>
@@ -1015,27 +1003,27 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
             {/* Folder / Index Card Icon */}
             {depth === 0 ? (
-              <FolderTree className="w-4 h-4 text-[#D85A30] shrink-0" />
+              <FolderTree className="w-4 h-4 text-primary shrink-0" />
             ) : hasChildren ? (
-              <Folder className="w-4 h-4 text-[#6B5A47] shrink-0" />
+              <Folder className="w-4 h-4 text-fg-muted shrink-0" />
             ) : (
-              <FileText className="w-4 h-4 text-[#8A7B5E] shrink-0" />
+              <FileText className="w-4 h-4 text-fg-subtle shrink-0" />
             )}
 
             <div className="min-w-0">
               <div className="flex items-center space-x-2 flex-wrap gap-1">
-                <h4 className="font-bold text-sm font-sans text-[#3A2E22] group-hover:text-[#D85A30] transition-colors">
+                <h4 className="font-bold text-sm font-sans text-fg group-hover:text-primary transition-colors">
                   {decodeHTMLEntities(node.label)}
                 </h4>
                 {/* Only show badge for 2+ cards */}
                 {showCardBadge && (
-                  <span className="px-2 py-0.5 text-[10px] bg-[#D85A30] text-[#FBF7EC] font-bold rounded-xs shadow-2xs">
+                  <span className="px-2 py-0.5 text-[10px] bg-primary text-white font-bold rounded-xs shadow-card">
                     {matchingCards.length} Kart
                   </span>
                 )}
               </div>
               {node.summary && (
-                <p className="text-xs text-[#786958] font-light mt-0.5 line-clamp-1">
+                <p className="text-xs text-fg-subtle font-light mt-0.5 line-clamp-1">
                   {decodeHTMLEntities(node.summary)}
                 </p>
               )}
@@ -1044,7 +1032,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
           {/* CTA Button: ONLY show on nodes with matching cards or leaf nodes */}
           {(matchingCards.length > 0 || !hasChildren) && (
-            <div className="text-xs text-[#D85A30] font-bold group-hover:underline self-end sm:self-center shrink-0 flex items-center space-x-1 px-2.5 py-1 rounded bg-[#EBE2D0] border border-[#DCD0B9]">
+            <div className="text-xs text-primary font-bold group-hover:underline self-end sm:self-center shrink-0 flex items-center space-x-1 px-2.5 py-1 rounded bg-muted border border-border">
               <span>Kartları İncele</span>
               <Eye className="w-3.5 h-3.5" />
             </div>
@@ -1101,23 +1089,23 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
     <div className="space-y-6">
       
       {/* Knowledge Graph Control Header (Modern Analog Paper Theme) */}
-      <div className="bg-[#FBF7EC] border border-[#DCD0B9] p-5 rounded-2xl shadow-sm space-y-4 text-[#3A2E22]">
+      <div className="bg-surface border border-border p-5 rounded-2xl shadow-card space-y-4 text-fg">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="flex items-center space-x-3">
-            <div className="p-2.5 bg-[#EBE2D0] border border-[#DCD0B9] text-[#D85A30] rounded-xl shadow-2xs">
+            <div className="p-2.5 bg-muted border border-border text-primary rounded-xl shadow-card">
               <Network className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-base font-bold font-serif-fraunces text-[#3A2E22] flex items-center space-x-2">
-                <span>Fikir Bağlantıları & Detektif Panosu</span>
+              <h2 className="text-base font-bold tracking-tight text-fg flex items-center space-x-2">
+                <span>Bilgi Haritası</span>
                 {isNeo4jActive && (
                   <span className="text-[10px] font-mono px-2 py-0.5 bg-emerald-100 text-emerald-800 font-bold rounded border border-emerald-200">
                     Neo4j Live
                   </span>
                 )}
               </h2>
-              <p className="text-xs text-[#786958] font-light">
-                Kırmızı iplerle birbirine bağlı raptiyeli fikir notlarınızın canlı analizi.
+              <p className="text-xs text-fg-subtle font-light">
+                Kaynaklarının kategori, etiket ve tema bağlantılarını keşfet.
               </p>
             </div>
           </div>
@@ -1128,7 +1116,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
               <button
                 onClick={() => handleGenerateMindMap(true)}
                 disabled={isLoading}
-                className="px-3.5 py-2 bg-[#D85A30] hover:bg-[#C84A20] text-[#FBF7EC] font-bold text-xs rounded-xl flex items-center space-x-1.5 shadow-sm transition-all disabled:opacity-50 cursor-pointer"
+                className="px-3.5 py-2 bg-primary hover:bg-primary-hover text-white font-bold text-xs rounded-xl flex items-center space-x-1.5 shadow-card transition-all disabled:opacity-50 cursor-pointer"
               >
                 <Sparkles className="w-4 h-4" />
                 <span>Seçilen {selectedCardIds.length} Karttan Analiz Et</span>
@@ -1138,44 +1126,44 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
             <button
               onClick={() => handleGenerateMindMap(false)}
               disabled={isLoading || cards.length === 0}
-              className="px-3.5 py-2 bg-[#4A3E31] hover:bg-[#3A2E22] text-[#FBF7EC] font-semibold text-xs rounded-xl flex items-center space-x-1.5 shadow-sm transition-all disabled:opacity-50 cursor-pointer"
+              className="px-3.5 py-2 bg-primary hover:bg-primary-hover text-white font-semibold text-xs rounded-xl flex items-center space-x-1.5 shadow-card transition-all disabled:opacity-50 cursor-pointer"
             >
               {isLoading ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <RefreshCw className="w-4 h-4" />
               )}
-              <span>Bağlantıları Yenile</span>
+              <span>AI ile haritala</span>
             </button>
           </div>
         </div>
 
         {/* View Mode Tabs & Graph Filters */}
-        <div className="flex flex-col space-y-3 pt-3 border-t border-[#DCD0B9]">
+        <div className="flex flex-col space-y-3 pt-3 border-t border-border">
           
           {/* Row 1: View Mode Selector Tabs */}
-          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-[#EBE2D0] rounded-xl border border-[#DCD0B9] text-xs font-bold w-full">
+          <div className="flex flex-wrap items-center gap-1.5 p-1 bg-muted rounded-xl border border-border text-xs font-bold w-full">
             <button
               onClick={() => setViewMode("neural")}
               className={`px-3.5 py-2 rounded-lg flex items-center space-x-2 transition-all whitespace-nowrap cursor-pointer ${
                 viewMode === "neural"
-                  ? "bg-[#FBF7EC] text-[#3A2E22] shadow-xs font-bold"
-                  : "text-[#786958] hover:text-[#3A2E22]"
+                  ? "bg-surface text-fg shadow-card font-bold"
+                  : "text-fg-subtle hover:text-fg"
               }`}
             >
-              <Brain className="w-4 h-4 text-[#D85A30]" />
-              <span>Detektif Panosu</span>
+              <Brain className="w-4 h-4 text-primary" />
+              <span>Ağ görünümü</span>
             </button>
 
             <button
               onClick={() => setViewMode("ai")}
               className={`px-3.5 py-2 rounded-lg flex items-center space-x-2 transition-all whitespace-nowrap cursor-pointer ${
                 viewMode === "ai"
-                  ? "bg-[#FBF7EC] text-[#3A2E22] shadow-xs font-bold"
-                  : "text-[#786958] hover:text-[#3A2E22]"
+                  ? "bg-surface text-fg shadow-card font-bold"
+                  : "text-fg-subtle hover:text-fg"
               }`}
             >
-              <Network className="w-4 h-4 text-[#6B5A47]" />
+              <Network className="w-4 h-4 text-fg-muted" />
               <span>Hiyerarşik Şema</span>
             </button>
 
@@ -1183,11 +1171,11 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
               onClick={() => setViewMode("date")}
               className={`px-3.5 py-2 rounded-lg flex items-center space-x-2 transition-all whitespace-nowrap cursor-pointer ${
                 viewMode === "date"
-                  ? "bg-[#FBF7EC] text-[#3A2E22] shadow-xs font-bold"
-                  : "text-[#786958] hover:text-[#3A2E22]"
+                  ? "bg-surface text-fg shadow-card font-bold"
+                  : "text-fg-subtle hover:text-fg"
               }`}
             >
-              <Calendar className="w-4 h-4 text-[#6B5A47]" />
+              <Calendar className="w-4 h-4 text-fg-muted" />
               <span>Zaman Çizelgesi</span>
             </button>
 
@@ -1195,11 +1183,11 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
               onClick={() => setViewMode("sketch")}
               className={`px-3.5 py-2 rounded-lg flex items-center space-x-2 transition-all whitespace-nowrap cursor-pointer ${
                 viewMode === "sketch"
-                  ? "bg-[#FBF7EC] text-[#3A2E22] shadow-xs font-bold"
-                  : "text-[#786958] hover:text-[#3A2E22]"
+                  ? "bg-surface text-fg shadow-card font-bold"
+                  : "text-fg-subtle hover:text-fg"
               }`}
             >
-              <PenTool className="w-4 h-4 text-[#D85A30]" />
+              <PenTool className="w-4 h-4 text-primary" />
               <span>Defter Notları</span>
             </button>
           </div>
@@ -1208,13 +1196,13 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
           {viewMode === "neural" && (
             <div className="flex items-center flex-wrap gap-2 w-full pt-1">
               <div className="relative flex-1 min-w-[200px]">
-                <Search className="w-3.5 h-3.5 text-[#8A7B5E] absolute left-3.5 top-2.5" />
+                <Search className="w-3.5 h-3.5 text-fg-subtle absolute left-3.5 top-2.5" />
                 <input
                   type="text"
                   placeholder="Panoda ara..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-9 pr-3 py-1.5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-xl text-xs text-[#2C221E] placeholder-[#8A7B5E] focus:outline-none focus:border-[#D85A30]"
+                  className="w-full pl-9 pr-3 py-1.5 bg-surface border border-border rounded-xl text-xs text-fg placeholder-fg-subtle focus:outline-none focus:border-primary"
                 />
               </div>
 
@@ -1222,7 +1210,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
               <select
                 value={selectedPlatformFilter}
                 onChange={(e) => setSelectedPlatformFilter(e.target.value)}
-                className="px-3 py-1.5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-xl text-xs font-semibold text-[#3A2E22] focus:outline-none cursor-pointer"
+                className="px-3 py-1.5 bg-surface border border-border rounded-xl text-xs font-semibold text-fg focus:outline-none cursor-pointer"
               >
                 <option value="all">Tüm Platformlar</option>
                 <option value="youtube">YouTube</option>
@@ -1237,7 +1225,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
               <select
                 value={nodeLimitFilter}
                 onChange={(e) => setNodeLimitFilter(Number(e.target.value))}
-                className="px-3 py-1.5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-xl text-xs font-semibold text-[#3A2E22] focus:outline-none cursor-pointer"
+                className="px-3 py-1.5 bg-surface border border-border rounded-xl text-xs font-semibold text-fg focus:outline-none cursor-pointer"
               >
                 <option value={0}>Tüm Düğümler ({cards.length})</option>
                 <option value={30}>En Aktif 30 Düğüm</option>
@@ -1249,7 +1237,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
               <select
                 value={selectedCategoryFilter}
                 onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-                className="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 focus:outline-none"
+                className="px-2.5 py-1.5 bg-muted border border-border rounded-xl text-xs font-semibold text-fg focus:outline-none"
               >
                 <option value="all">Tüm Kategoriler</option>
                 {categories.map((cat) => (
@@ -1265,12 +1253,12 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
       {/* Loading state */}
       {isLoading && (
-        <div className="bg-white border border-slate-200 p-12 rounded-3xl text-center space-y-3 shadow-sm">
-          <Loader2 className="w-8 h-8 mx-auto text-indigo-600 animate-spin" />
-          <h3 className="font-bold text-sm text-slate-800">
+        <div className="bg-surface border border-border p-12 rounded-2xl text-center space-y-3 shadow-card">
+          <Loader2 className="w-8 h-8 mx-auto text-primary animate-spin" />
+          <h3 className="font-bold text-sm text-fg">
             NovaMind Nöral Ağ Düğümlerini Oluşturuyor...
           </h3>
-          <p className="text-xs text-slate-500 max-w-sm mx-auto">
+          <p className="text-xs text-fg-subtle max-w-sm mx-auto">
             Girdiğiniz tüm notlar, başlıklar ve sosyal medya içerikleri işlenerek anlamsal kümelere bağlanıyor.
           </p>
         </div>
@@ -1279,7 +1267,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
       {/* Error State */}
       {errorMsg && !isLoading && (
         <div className="p-4 bg-rose-50 border border-rose-200 rounded-2xl text-xs text-rose-800">
-          <p className="font-bold">Knowledge Graph Hatası:</p>
+          <p className="font-bold">AI haritası oluşturulamadı:</p>
           <p>{errorMsg}</p>
         </div>
       )}
@@ -1294,46 +1282,46 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
             transition={{ duration: 0.35, ease: "easeOut" }}
-            className="relative bg-slate-950 border border-slate-800 rounded-3xl overflow-hidden shadow-2xl min-h-[580px] flex flex-col"
+            className="relative bg-background border border-border rounded-2xl overflow-hidden shadow-pop min-h-[580px] flex flex-col"
           >
             {/* Floating Canvas Controls Overlay */}
             <motion.div
               initial={{ opacity: 0, y: -10 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.15, duration: 0.3 }}
-              className="absolute top-4 left-4 z-10 flex items-center flex-wrap gap-1.5 bg-slate-900/85 backdrop-blur-md p-1.5 border border-slate-700/80 rounded-2xl text-xs text-slate-200 shadow-xl"
+              className="absolute top-4 left-4 z-10 flex items-center flex-wrap gap-1.5 bg-surface/85 backdrop-blur-md p-1.5 border border-border/80 rounded-2xl text-xs text-fg shadow-pop"
             >
               <button
                 onClick={() => setZoomLevel((z) => Math.min(3.0, z + 0.2))}
-                className="p-1.5 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-muted rounded-xl transition-colors cursor-pointer"
                 title="Yakınlaştır"
               >
-                <ZoomIn className="w-4 h-4 text-indigo-400" />
+                <ZoomIn className="w-4 h-4 text-primary-soft-fg" />
               </button>
               <button
                 onClick={() => setZoomLevel((z) => Math.max(0.4, z - 0.2))}
-                className="p-1.5 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-muted rounded-xl transition-colors cursor-pointer"
                 title="Uzaklaştır"
               >
-                <ZoomOut className="w-4 h-4 text-indigo-400" />
+                <ZoomOut className="w-4 h-4 text-primary-soft-fg" />
               </button>
               <button
                 onClick={() => {
                   setZoomLevel(1);
                   panOffsetRef.current = { x: 0, y: 0 };
                 }}
-                className="p-1.5 hover:bg-slate-800 rounded-xl transition-colors cursor-pointer"
+                className="p-1.5 hover:bg-muted rounded-xl transition-colors cursor-pointer"
                 title="Görünümü Sıfırla"
               >
-                <RotateCcw className="w-4 h-4 text-indigo-400" />
+                <RotateCcw className="w-4 h-4 text-primary-soft-fg" />
               </button>
 
-              <div className="h-4 w-px bg-slate-700 mx-0.5" />
+              <div className="h-4 w-px bg-muted-strong mx-0.5" />
 
               {/* Expand / Collapse All Branches */}
               <button
                 onClick={expandAllGraphNodes}
-                className="px-2.5 py-1 bg-indigo-600/30 hover:bg-indigo-600/50 border border-indigo-500/40 text-[11px] font-bold text-indigo-200 rounded-xl transition-all cursor-pointer"
+                className="px-2.5 py-1 bg-primary/30 hover:bg-primary/50 border border-primary/40 text-[11px] font-bold text-primary-soft-fg rounded-xl transition-all cursor-pointer"
                 title="Tüm Alt Balonları Aç"
               >
                 Tümünü Aç
@@ -1341,7 +1329,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
               <button
                 onClick={collapseAllGraphNodes}
-                className="px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 text-[11px] font-semibold text-slate-300 rounded-xl transition-all cursor-pointer"
+                className="px-2.5 py-1 bg-muted/80 hover:bg-muted-strong border border-border/50 text-[11px] font-semibold text-fg-muted rounded-xl transition-all cursor-pointer"
                 title="Sadece Ana Kategorileri Göster (Minimal Görünüm)"
               >
                 Minimal
@@ -1349,7 +1337,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
               <button
                 onClick={resetNodePositions}
-                className="px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700 border border-slate-700/50 text-[11px] font-semibold text-slate-300 rounded-xl transition-all cursor-pointer"
+                className="px-2.5 py-1 bg-muted/80 hover:bg-muted-strong border border-border/50 text-[11px] font-semibold text-fg-muted rounded-xl transition-all cursor-pointer"
                 title="Sürüklenen Konumları Sıfırla"
               >
                 Konumları Sıfırla
@@ -1357,7 +1345,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
               <button
                 onClick={() => setShowLegend((v) => !v)}
-                className={`p-1.5 rounded-xl transition-all cursor-pointer ${showLegend ? "bg-amber-500/20 text-amber-300 border border-amber-500/40" : "bg-slate-800/80 hover:bg-slate-700 text-slate-300"}`}
+                className={`p-1.5 rounded-xl transition-all cursor-pointer ${showLegend ? "bg-amber-500/20 text-amber-300 border border-amber-500/40" : "bg-muted/80 hover:bg-muted-strong text-fg-muted"}`}
                 title="İnteraktif Kontrol İpuçlarını Göster/Gizle"
               >
                 <Info className="w-4 h-4" />
@@ -1372,7 +1360,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                   animate={{ opacity: 1, y: 0, scale: 1 }}
                   exit={{ opacity: 0, y: 10, scale: 0.95 }}
                   transition={{ duration: 0.22, ease: "easeOut" }}
-                  className="absolute bottom-4 left-4 z-10 bg-slate-900/95 backdrop-blur-md p-3 border border-slate-700/80 rounded-2xl text-[11px] text-slate-300 space-y-1.5 shadow-2xl max-w-xs"
+                  className="absolute bottom-4 left-4 z-10 bg-surface/95 backdrop-blur-md p-3 border border-border/80 rounded-2xl text-[11px] text-fg-muted space-y-1.5 shadow-pop max-w-xs"
                 >
                   <div className="flex items-center justify-between font-bold text-amber-300">
                     <div className="flex items-center space-x-1.5">
@@ -1381,13 +1369,13 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                     </div>
                     <button
                       onClick={() => setShowLegend(false)}
-                      className="p-1 hover:bg-slate-800 text-slate-400 hover:text-white rounded-lg transition-colors cursor-pointer"
+                      className="p-1 hover:bg-muted text-fg-muted hover:text-fg rounded-lg transition-colors cursor-pointer"
                       title="Açıklamayı Kapat"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
-                  <div className="text-[10px] text-slate-300/90 space-y-1">
+                  <div className="text-[10px] text-fg-muted/90 space-y-1">
                     <p>• <b>Balonu Basılı Tutup Sürükleyin:</b> Konumunu tuval üzerinde serbestçe değiştirin.</p>
                     <p>• <b>Kategori Balonuna Tıklayın:</b> Alt balonları minimalist şekilde açıp kapatın.</p>
                     <p>• <b>Kart Balonuna Tıklayın:</b> Detaylı içerik penceresini açın.</p>
@@ -1412,7 +1400,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.3 }}
-            className="bg-[#FBF7EC] border border-[#DCD0B9] p-6 rounded-2xl shadow-sm overflow-x-auto text-[#3A2E22]"
+            className="bg-surface border border-border p-6 rounded-2xl shadow-card overflow-x-auto text-fg"
           >
             <div className="max-w-4xl mx-auto space-y-1">
               {renderTreeNodeVertical(mindmapData.root)}
@@ -1428,12 +1416,12 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.3 }}
-            className="bg-[#FBF7EC] border border-[#DCD0B9] p-5 rounded-2xl shadow-sm space-y-3 text-[#3A2E22]"
+            className="bg-surface border border-border p-5 rounded-2xl shadow-card space-y-3 text-fg"
           >
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center space-x-2">
-              <Calendar className="w-4 h-4 text-[#D85A30]" />
-              <h3 className="text-xs font-bold font-serif-fraunces text-[#3A2E22] uppercase tracking-wider">
+              <Calendar className="w-4 h-4 text-primary" />
+              <h3 className="text-xs font-bold tracking-tight text-fg uppercase tracking-wider">
                 Tarih Bazlı İçerik Çizelgesi
               </h3>
             </div>
@@ -1446,22 +1434,22 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
               return (
                 <div
                   key={group.dateKey}
-                  className="bg-[#FBF7EC] border border-[#DCD0B9] rounded-xl shadow-2xs overflow-hidden"
+                  className="bg-surface border border-border rounded-xl shadow-card overflow-hidden"
                 >
                   <div
                     onClick={() => toggleDateExpand(group.dateKey)}
-                    className="p-3.5 bg-[#EBE2D0] text-[#3A2E22] cursor-pointer hover:bg-[#E2D6C0] transition-colors flex items-center justify-between"
+                    className="p-3.5 bg-muted text-fg cursor-pointer hover:bg-muted-strong transition-colors flex items-center justify-between"
                   >
                     <div className="flex items-center space-x-3">
                       <Calendar className="w-4 h-4 text-amber-400" />
                       <div>
                         <h4 className="font-bold text-sm">{group.displayDate}</h4>
-                        <span className="text-xs text-slate-300">{group.cards.length} Kayıtlı Fikir / Not</span>
+                        <span className="text-xs text-fg-muted">{group.cards.length} Kayıtlı Fikir / Not</span>
                       </div>
                     </div>
 
                     <div className="flex items-center space-x-2">
-                      <span className="text-xs bg-slate-800 px-2.5 py-1 rounded-lg text-slate-300 font-medium border border-slate-700">
+                      <span className="text-xs bg-muted px-2.5 py-1 rounded-lg text-fg-muted font-medium border border-border">
                         {isExpanded ? "Daralt" : "Aç"}
                       </span>
                       {isExpanded ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4" />}
@@ -1469,7 +1457,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                   </div>
 
                   {isExpanded && (
-                    <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-slate-50 border-t border-slate-200">
+                    <div className="p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-muted border-t border-border">
                       {group.cards.map((card) => (
                         <div
                           key={card.id}
@@ -1492,19 +1480,19 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                               url: card.url
                             });
                           }}
-                          className="p-3 bg-white border border-slate-200 rounded-xl hover:border-indigo-400 shadow-2xs cursor-pointer transition-all space-y-1.5"
+                          className="p-3 bg-surface border border-border rounded-xl hover:border-primary shadow-card cursor-pointer transition-all space-y-1.5"
                         >
                           <div className="flex items-start justify-between">
-                            <span className="text-xs font-bold text-slate-900 line-clamp-1">
+                            <span className="text-xs font-bold text-fg line-clamp-1">
                               {decodeHTMLEntities(card.title) || "İsimsiz İçerik"}
                             </span>
-                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 font-semibold border border-indigo-100">
+                            <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary-soft text-primary font-semibold border border-primary/30">
                               {card.platform}
                             </span>
                           </div>
 
                           {card.note && (
-                            <p className="text-[11px] text-slate-600 italic line-clamp-2 bg-amber-50/60 p-1.5 rounded border border-amber-200/50">
+                            <p className="text-[11px] text-fg-subtle italic line-clamp-2 bg-amber-50/60 p-1.5 rounded border border-amber-200/50">
                               "{decodeHTMLEntities(card.note)}"
                             </p>
                           )}
@@ -1527,37 +1515,31 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.35 }}
-            className="bg-[#f7f2e6] border-2 border-[#2c2825] p-5 sm:p-7 rounded-3xl shadow-xl relative overflow-hidden space-y-5"
+            className="bg-muted border-2 border-border p-5 sm:p-7 rounded-2xl shadow-pop relative overflow-hidden space-y-5"
             style={{
-              backgroundImage: "radial-gradient(#d5cbba 1px, transparent 1px)",
+              backgroundImage: "radial-gradient(var(--nm-border) 1px, transparent 1px)",
               backgroundSize: "20px 20px"
             }}
           >
             {/* Notebook Header: Clean, Elegant Title */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 pb-2 border-b-2 border-[#c4b5a0]/70">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-1 pb-2 border-b-2 border-border/70">
               <div className="flex items-center space-x-3">
-                {/* Spiral binder rings */}
-                <div className="flex space-x-2 select-none">
-                  {[1, 2, 3, 4, 5, 6].map((ring) => (
-                    <div key={ring} className="w-2.5 h-4 bg-[#3a332d] rounded-full border border-[#1a1613] shadow-inner" />
-                  ))}
-                </div>
-                <h3 className="font-serif font-bold text-2xl sm:text-3xl text-[#2a241e] tracking-tight italic">
-                  Fikir Defterim ✏️
+                <h3 className="text-lg font-semibold tracking-tight text-fg">
+                  Not defteri
                 </h3>
               </div>
             </div>
 
             {/* Filter Bar Inside Sketchbook */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[#e8ded0]/80 p-3 rounded-2xl border border-[#c4b5a0]">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-muted/80 p-3 rounded-2xl border border-border">
               <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-[#736352] absolute left-3 top-2.5" />
+                <Search className="w-3.5 h-3.5 text-fg-muted absolute left-3 top-2.5" />
                 <input
                   type="text"
                   placeholder="Defterde not veya fikir ara..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 bg-[#fffdf8] border border-[#a39482] rounded-xl text-xs font-serif text-[#2a241e] placeholder-[#8c7a68] focus:outline-none focus:ring-2 focus:ring-[#8c431d]"
+                  className="w-full pl-8 pr-3 py-1.5 bg-surface border border-border-strong rounded-xl text-xs text-fg placeholder-fg-subtle focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
 
@@ -1565,7 +1547,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                 <select
                   value={selectedPlatformFilter}
                   onChange={(e) => setSelectedPlatformFilter(e.target.value)}
-                  className="px-2.5 py-1.5 bg-[#fffdf8] border border-[#a39482] rounded-xl text-xs font-serif font-bold text-[#2a241e] focus:outline-none"
+                  className="px-2.5 py-1.5 bg-surface border border-border-strong rounded-xl text-xs font-bold text-fg focus:outline-none"
                 >
                   <option value="all">Tüm Bağlantılar</option>
                   <option value="youtube">🔴 YouTube</option>
@@ -1579,7 +1561,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                 <select
                   value={selectedCategoryFilter}
                   onChange={(e) => setSelectedCategoryFilter(e.target.value)}
-                  className="px-2.5 py-1.5 bg-[#fffdf8] border border-[#a39482] rounded-xl text-xs font-serif font-bold text-[#2a241e] focus:outline-none"
+                  className="px-2.5 py-1.5 bg-surface border border-border-strong rounded-xl text-xs font-bold text-fg focus:outline-none"
                 >
                   <option value="all">Tüm Kategoriler</option>
                   {categories.map((cat) => (
@@ -1593,14 +1575,14 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
             {/* SKETCH CARDS GRID */}
             {filteredCardsForSketch.length === 0 ? (
-              <div className="p-8 text-center bg-[#fffdf8] border-2 border-dashed border-[#a39482] rounded-2xl">
-                <PenTool className="w-8 h-8 text-[#a39482] mx-auto mb-2" />
-                <p className="font-serif font-bold text-[#42382e] text-xs">Aranan kriterlerde not veya fikir bulunamadı.</p>
+              <div className="p-8 text-center bg-surface border-2 border-dashed border-border-strong rounded-2xl">
+                <PenTool className="w-8 h-8 text-border-strong mx-auto mb-2" />
+                <p className="font-serif font-bold text-fg text-xs">Aranan kriterlerde not veya fikir bulunamadı.</p>
               </div>
             ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-3">
                 {filteredCardsForSketch.map((card, idx) => {
-                  const rotationClass = idx % 4 === 0 ? "-rotate-1" : idx % 4 === 1 ? "rotate-1" : idx % 4 === 2 ? "rotate-0.5" : "-rotate-0.5";
+                  const rotationClass = "";
                   const formattedCardDate = new Date(card.created_at).toLocaleDateString("tr-TR", {
                     day: "numeric",
                     month: "short",
@@ -1618,7 +1600,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                       case "twitter":
                         return { label: "X (Twitter)", bg: "bg-sky-200 border-sky-400 text-sky-950", icon: "🐦" };
                       case "threads":
-                        return { label: "Threads", bg: "bg-stone-300 border-stone-400 text-stone-950", icon: "💬" };
+                        return { label: "Threads", bg: "bg-border-strong border-border-strong text-fg", icon: "💬" };
                       case "poem":
                         return { label: "Şiir", bg: "bg-amber-200 border-amber-400 text-amber-950", icon: "✍️" };
                       case "article":
@@ -1652,30 +1634,30 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                           url: card.url
                         });
                       }}
-                      className={`group relative bg-[#fffdf8] border-2 border-[#2b2621] p-4 rounded-xs shadow-[4px_4px_0px_0px_#2b2621] hover:shadow-[6px_6px_0px_0px_#8c431d] hover:border-[#8c431d] transition-all cursor-pointer flex flex-col justify-between ${rotationClass} hover:rotate-0 hover:-translate-y-1`}
+                      className={`group relative bg-surface border-2 border-border p-4 rounded-xs shadow-card hover:shadow-card hover:border-primary transition-all cursor-pointer flex flex-col justify-between ${rotationClass} hover:rotate-0 hover:-translate-y-1`}
                     >
                       {/* Platform Sticky Note Label Tag */}
-                      <div className={`absolute -top-3.5 left-4 px-2.5 py-0.5 border shadow-xs rounded-xs rotate-[-3deg] z-10 flex items-center space-x-1 text-[10px] font-serif font-bold ${stickyTag.bg}`}>
+                      <div className={`absolute -top-3.5 left-4 px-2.5 py-0.5 border shadow-card rounded-xs rotate-[-3deg] z-10 flex items-center space-x-1 text-[10px] font-bold ${stickyTag.bg}`}>
                         <span className="text-[9px]">{stickyTag.icon}</span>
                         <span>{stickyTag.label}</span>
                       </div>
 
                       {/* Paper Clip Icon in Corner */}
-                      <div className="absolute top-2 right-2.5 z-10 text-[#5c5043]">
-                        <Paperclip className="w-4 h-4 text-[#8c431d] transform rotate-45" />
+                      <div className="absolute top-2 right-2.5 z-10 text-fg-muted">
+                        <Paperclip className="w-4 h-4 text-primary transform rotate-45" />
                       </div>
 
                       <div className="space-y-3 pt-2">
                         {/* Stamp & Category Header */}
-                        <div className="flex items-center justify-between text-[10px] font-serif font-bold text-[#6b5b4b] border-b border-dashed border-[#d4c8b8] pb-1.5">
-                          <span className="px-2 py-0.5 bg-[#f0e6d5] border border-[#a89882] rounded-2xs text-[#3b3228]">
+                        <div className="flex items-center justify-between text-[10px] font-bold text-fg-muted border-b border-dashed border-border pb-1.5">
+                          <span className="px-2 py-0.5 bg-muted border border-border-strong rounded-2xs text-fg">
                             {card.category || "Genel"}
                           </span>
                         </div>
 
                         {/* Thumbnail in Vintage Polaroid Style Frame if present */}
                         {card.thumbnail_url && (
-                          <div className="p-1.5 bg-white border border-[#2b2621] shadow-2xs rounded-3xs overflow-hidden">
+                          <div className="p-1.5 bg-surface border border-border shadow-card rounded-3xs overflow-hidden">
                             <img
                               src={card.thumbnail_url}
                               alt={decodeHTMLEntities(card.title)}
@@ -1685,14 +1667,14 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                         )}
 
                         {/* Title */}
-                        <h4 className="font-serif font-bold text-[#1e1a16] text-sm leading-snug line-clamp-2 group-hover:text-[#8c431d] transition-colors">
+                        <h4 className="font-serif font-bold text-fg text-sm leading-snug line-clamp-2 group-hover:text-primary transition-colors">
                           {decodeHTMLEntities(card.title) || "İsimsiz İçerik"}
                         </h4>
 
                         {/* Personal Note in Yellow Post-It Pad Style */}
                         {card.note ? (
-                          <div className="bg-[#fef3c7] border border-dashed border-[#ca8a04] p-3 rounded-xs text-xs text-[#78350f] font-serif italic relative shadow-2xs space-y-1">
-                            <span className="text-[10px] uppercase font-sans font-extrabold text-[#92400e] block tracking-wide">
+                          <div className="bg-warning-soft border border-dashed border-warning p-3 rounded-xs text-xs text-warning italic relative shadow-card space-y-1">
+                            <span className="text-[10px] uppercase font-sans font-semibold text-warning block tracking-wide">
                               ✍️ Sizin Notunuz:
                             </span>
                             <p className="line-clamp-3 leading-relaxed">
@@ -1700,19 +1682,19 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                             </p>
                           </div>
                         ) : (
-                          <div className="bg-[#f5ebd9]/60 border border-dashed border-[#c4b5a0] p-2 rounded-xs text-[11px] text-[#786958] font-serif italic">
+                          <div className="bg-muted/60 border border-dashed border-border p-2 rounded-xs text-[11px] text-fg-subtle italic">
                             (Not eklenmemiş)
                           </div>
                         )}
                       </div>
 
                       {/* Footer Stamp & Action */}
-                      <div className="pt-3 mt-2 border-t border-dashed border-[#d4c8b8] flex items-center justify-between text-[11px] font-serif text-[#5c5043]">
-                        <span className="font-mono text-[10px] text-[#8c7a68] font-semibold">
+                      <div className="pt-3 mt-2 border-t border-dashed border-border flex items-center justify-between text-[11px] text-fg-muted">
+                        <span className="font-mono text-[10px] text-fg-subtle font-semibold">
                           📅 {formattedCardDate}
                         </span>
 
-                        <span className="inline-flex items-center space-x-1 font-bold text-[#8c431d] group-hover:underline">
+                        <span className="inline-flex items-center space-x-1 font-bold text-primary group-hover:underline">
                           <span>Aç & İncele</span>
                           <Eye className="w-3.5 h-3.5" />
                         </span>
@@ -1728,29 +1710,29 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
       {/* SELECTED GRAPH NODE DETAILED PREVIEW DRAWER */}
       {selectedGraphNode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-white border border-slate-200 rounded-3xl shadow-2xl max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5 relative">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-surface border border-border rounded-2xl shadow-pop max-w-2xl w-full max-h-[85vh] overflow-y-auto p-6 space-y-5 relative">
             
             {/* Header */}
-            <div className="flex items-start justify-between border-b border-slate-100 pb-4">
+            <div className="flex items-start justify-between border-b border-border pb-4">
               <div className="space-y-1 pr-4">
                 <div className="flex items-center space-x-2">
                   <span
-                    className="w-3 h-3 rounded-full shrink-0 shadow-xs"
+                    className="w-3 h-3 rounded-full shrink-0 shadow-card"
                     style={{ backgroundColor: selectedGraphNode.color }}
                   />
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-primary bg-primary-soft px-2 py-0.5 rounded-md border border-primary/30">
                     {selectedGraphNode.type === "root" ? "Zihin Merkezi" : selectedGraphNode.type === "category" ? "Kategori Düğümü" : selectedGraphNode.platform ? PLATFORMS[selectedGraphNode.platform]?.name : "Detay"}
                   </span>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900 font-serif leading-snug">
+                <h3 className="text-lg font-bold text-fg leading-snug">
                   {decodeHTMLEntities(selectedGraphNode.label)}
                 </h3>
               </div>
 
               <button
                 onClick={() => setSelectedGraphNode(null)}
-                className="p-2 text-slate-400 hover:text-slate-600 rounded-xl bg-slate-100 hover:bg-slate-200 transition-colors"
+                className="p-2 text-fg-subtle hover:text-fg-muted rounded-xl bg-muted hover:bg-muted-strong transition-colors"
               >
                 &times;
               </button>
@@ -1760,7 +1742,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
             {selectedGraphNode.card && (
               <div className="space-y-3">
                 {selectedGraphNode.card.thumbnail_url && (
-                  <div className="rounded-2xl overflow-hidden max-h-48 bg-slate-100 border border-slate-200">
+                  <div className="rounded-2xl overflow-hidden max-h-48 bg-muted border border-border">
                     <img
                       src={selectedGraphNode.card.thumbnail_url}
                       alt={decodeHTMLEntities(selectedGraphNode.label)}
@@ -1770,7 +1752,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                 )}
 
                 {selectedGraphNode.card.description && (
-                  <p className="text-xs text-slate-600 bg-slate-50 p-3 rounded-2xl border border-slate-200/80 leading-relaxed">
+                  <p className="text-xs text-fg-muted bg-muted p-3 rounded-2xl border border-border/80 leading-relaxed">
                     {decodeHTMLEntities(selectedGraphNode.card.description)}
                   </p>
                 )}
@@ -1786,16 +1768,16 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                 </span>
               </div>
 
-              <p className="text-xs text-slate-800 italic whitespace-pre-wrap leading-relaxed">
+              <p className="text-xs text-fg italic whitespace-pre-wrap leading-relaxed">
                 "{decodeHTMLEntities(selectedGraphNode.note) || "Henüz özel not eklenmedi."}"
               </p>
             </div>
 
             {/* Connected Synaptic Nodes */}
             {connectedNeighborNodes.length > 0 && (
-              <div className="space-y-2 pt-1 border-t border-slate-100">
-                <h4 className="text-xs font-bold text-slate-700 flex items-center space-x-1.5">
-                  <Network className="w-3.5 h-3.5 text-indigo-600" />
+              <div className="space-y-2 pt-1 border-t border-border">
+                <h4 className="text-xs font-bold text-fg flex items-center space-x-1.5">
+                  <Network className="w-3.5 h-3.5 text-primary" />
                   <span>Bağlı Nöral Düğümler ({connectedNeighborNodes.length}):</span>
                 </h4>
 
@@ -1806,7 +1788,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                       onClick={() => {
                         setSelectedGraphNode(neighbor);
                       }}
-                      className="px-3 py-1.5 bg-slate-100 hover:bg-indigo-50 hover:border-indigo-300 border border-slate-200 rounded-xl text-xs font-semibold text-slate-700 flex items-center space-x-1.5 transition-all shadow-2xs"
+                      className="px-3 py-1.5 bg-muted hover:bg-primary-soft hover:border-primary/30 border border-border rounded-xl text-xs font-semibold text-fg flex items-center space-x-1.5 transition-all shadow-card"
                     >
                       <span
                         className="w-2 h-2 rounded-full shrink-0"
@@ -1820,13 +1802,13 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
             )}
 
             {/* Actions */}
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+            <div className="pt-3 border-t border-border flex items-center justify-between">
               {selectedGraphNode.url ? (
                 <a
                   href={selectedGraphNode.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-colors shadow-sm"
+                  className="px-4 py-2 bg-surface hover:bg-muted text-fg rounded-xl text-xs font-semibold flex items-center space-x-1.5 transition-colors shadow-card"
                 >
                   <span>Kaynağa Git</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -1837,7 +1819,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
               <button
                 onClick={() => setSelectedGraphNode(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-semibold"
+                className="px-4 py-2 bg-muted hover:bg-muted-strong text-fg rounded-xl text-xs font-semibold"
               >
                 Kapat
               </button>
@@ -1849,22 +1831,22 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
       {/* AI Node Detailed Theme Drawer */}
       {selectedAiNode && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="bg-slate-900 border border-slate-700 rounded-3xl shadow-2xl max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden text-slate-100">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="bg-surface border border-border rounded-2xl shadow-pop max-w-2xl w-full max-h-[85vh] flex flex-col overflow-hidden text-fg">
             {/* Header */}
-            <div className="px-6 py-4 border-b border-slate-800 bg-slate-950/50 flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-border bg-background/50 flex items-center justify-between">
               <div className="flex items-center space-x-2.5">
                 <div
-                  className="w-3.5 h-3.5 rounded-full shrink-0 shadow-sm"
+                  className="w-3.5 h-3.5 rounded-full shrink-0 shadow-card"
                   style={{ backgroundColor: selectedAiNode.color || "#6366F1" }}
                 />
-                <h3 className="font-bold text-white text-base font-sans leading-snug">
+                <h3 className="font-bold text-fg text-base font-sans leading-snug">
                   {decodeHTMLEntities(selectedAiNode.label)}
                 </h3>
               </div>
               <button
                 onClick={() => setSelectedAiNode(null)}
-                className="p-1.5 text-slate-400 hover:text-white rounded-xl bg-slate-800 hover:bg-slate-700 transition-colors cursor-pointer"
+                className="p-1.5 text-fg-muted hover:text-fg rounded-xl bg-muted hover:bg-muted-strong transition-colors cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1873,9 +1855,9 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
             <div className="p-6 overflow-y-auto space-y-5 flex-1">
               {/* Executive Theme Summary */}
               {selectedAiNode.summary && (
-                <div className="p-4 bg-indigo-950/30 border border-indigo-500/30 rounded-2xl space-y-1">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-400">Tema Özeti</span>
-                  <p className="text-xs text-slate-300 font-light leading-relaxed">
+                <div className="p-4 bg-primary-hover/30 border border-primary/30 rounded-2xl space-y-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-primary-soft-fg">Tema Özeti</span>
+                  <p className="text-xs text-fg-muted font-light leading-relaxed">
                     "{decodeHTMLEntities(selectedAiNode.summary)}"
                   </p>
                 </div>
@@ -1883,15 +1865,15 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
 
               {/* Connected Cards List */}
               <div className="space-y-3">
-                <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
+                <h4 className="text-xs font-bold text-fg-muted uppercase tracking-wider flex items-center justify-between">
                   <span>Bu Temaya Bağlı Kartlar</span>
-                  <span className="px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-mono text-[10px]">
+                  <span className="px-2 py-0.5 rounded-full bg-muted text-fg-muted font-mono text-[10px]">
                     {cards.filter((c) => selectedAiNode.cardIds?.includes(c.id)).length} Adet
                   </span>
                 </h4>
 
                 {cards.filter((c) => selectedAiNode.cardIds?.includes(c.id)).length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-slate-950/40 border border-slate-800 text-center text-xs text-slate-500">
+                  <div className="p-6 rounded-2xl bg-background/40 border border-border text-center text-xs text-fg-subtle">
                     Bu tema hiyerarşisinde doğrudan eşleşen kart bulunamadı.
                   </div>
                 ) : (
@@ -1900,22 +1882,22 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                     .map((card) => (
                       <div
                         key={card.id}
-                        className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-slate-700 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
+                        className="p-4 rounded-2xl bg-background/60 border border-border hover:border-border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
                       >
                         <div className="space-y-1 flex-1 min-w-0">
                           <div className="flex items-center space-x-2">
-                            <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-slate-800 text-indigo-300 border border-slate-700">
+                            <span className="px-2 py-0.5 rounded-md text-[9px] font-bold uppercase tracking-wider bg-muted text-primary-soft-fg border border-border">
                               {PLATFORMS[card.platform]?.name || card.platform}
                             </span>
-                            <span className="text-[10px] text-slate-500 font-mono">
+                            <span className="text-[10px] text-fg-subtle font-mono">
                               {new Date(card.created_at).toLocaleDateString("tr-TR")}
                             </span>
                           </div>
-                          <h5 className="text-sm font-bold text-white group-hover:text-indigo-300 transition-colors truncate">
+                          <h5 className="text-sm font-bold text-fg group-hover:text-primary-soft-fg transition-colors truncate">
                             {decodeHTMLEntities(card.title || "İsimsiz Kart")}
                           </h5>
                           {card.note && (
-                            <p className="text-xs text-slate-400 line-clamp-2 italic">
+                            <p className="text-xs text-fg-muted line-clamp-2 italic">
                               "{decodeHTMLEntities(card.note)}"
                             </p>
                           )}
@@ -1929,7 +1911,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                                 setSelectedAiNode(null);
                                 onOpenReader(card);
                               }}
-                              className="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold rounded-xl border border-slate-700 transition-all cursor-pointer"
+                              className="px-2.5 py-1.5 bg-muted hover:bg-muted-strong text-fg-muted text-xs font-semibold rounded-xl border border-border transition-all cursor-pointer"
                               title="Odak Okuma Modu"
                             >
                               Oku
@@ -1945,7 +1927,7 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
                                 window.open(card.url, "_blank");
                               }
                             }}
-                            className="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold rounded-xl shadow-md shadow-indigo-600/30 transition-all cursor-pointer flex items-center space-x-1"
+                            className="px-3.5 py-1.5 bg-primary hover:bg-primary text-white text-xs font-bold rounded-xl shadow-md shadow-primary/30 transition-all cursor-pointer flex items-center space-x-1"
                           >
                             <Eye className="w-3.5 h-3.5" />
                             <span>İncele</span>
@@ -1958,10 +1940,10 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="px-6 py-3 bg-slate-950/60 border-t border-slate-800 flex justify-end">
+            <div className="px-6 py-3 bg-background/60 border-t border-border flex justify-end">
               <button
                 onClick={() => setSelectedAiNode(null)}
-                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl transition-all cursor-pointer"
+                className="px-4 py-2 bg-muted hover:bg-muted-strong text-fg text-xs font-bold rounded-xl transition-all cursor-pointer"
               >
                 Kapat
               </button>
