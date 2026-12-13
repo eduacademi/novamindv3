@@ -144,6 +144,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose, t
                 Chrome eklentisini hesabına bağlamak için kişisel bir anahtar oluştur ve eklentinin ayarlarına yapıştır.
                 Anahtar yalnızca bir kez gösterilir.
               </p>
+              <p className="mt-2 text-xs text-fg-muted">
+                Eklentideki adres: <code className="nm-kbd font-mono">{window.location.origin}</code>
+              </p>
               {extToken ? (
                 <div className="mt-2 flex gap-2">
                   <input readOnly value={extToken} className="nm-input font-mono text-xs" onFocus={(e) => e.target.select()} />

@@ -1,33 +1,36 @@
-chrome.runtime.onInstalled.addListener(() => {
+importScripts("shared.js");
+
+chrome.runtime.onInstalled.addListener((details) => {
   chrome.contextMenus.create({
     id: "save-to-novamind",
-    title: "NovaMind'a Kaydet",
-    contexts: ["page", "link"]
+    title: "NovaMind'a kaydet",
+    contexts: ["page", "link"],
   });
+  if (details.reason === "install") chrome.runtime.openOptionsPage();
 });
 
+function notify(title, message) {
+  chrome.notifications.create({ type: "basic", iconUrl: "icons/icon-128.png", title, message });
+}
+
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === "save-to-novamind") {
-    const url = info.linkUrl || info.pageUrl || tab.url;
-    const title = tab.title || "Yeni Bağlantı";
+  if (info.menuItemId !== "save-to-novamind") return;
+  const url = info.linkUrl || info.pageUrl || (tab && tab.url);
+  if (!url || !/^https?:/i.test(url)) return notify("NovaMind", "Bu sayfa kaydedilemez.");
 
-    const payload = {
+  try {
+    await nmRequest("/api/extension/save", {
       url,
-      title,
-      description: "",
-      note: "Sağ tık menüsü ile hızlı kaydedildi.",
-      platform: "other"
-    };
-
-    try {
-      await fetch("http://localhost:3000/api/extension/save", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      console.log("Directly saved via context menu");
-    } catch (err) {
-      console.error("Context menu save failed:", err);
+      title: info.linkUrl ? info.selectionText || url : (tab && tab.title) || url,
+      note: "",
+      platform: "other",
+    });
+    notify("NovaMind", "Kütüphanene eklendi.");
+  } catch (err) {
+    if (err.message === "NOT_CONFIGURED") {
+      chrome.runtime.openOptionsPage();
+      return;
     }
+    notify("Kaydedilemedi", err.status === 401 ? "Bağlantı anahtarı geçersiz. Ayarlardan yenileyin." : err.message);
   }
 });

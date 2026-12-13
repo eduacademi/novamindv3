@@ -18,9 +18,9 @@ export const ShareModal: React.FC<ShareModalProps> = ({
   note,
   author,
 }) => {
-  if (!isOpen) return null;
-
   const [copied, setCopied] = useState(false);
+
+  if (!isOpen) return null;
 
   const shareText = `${title}${author ? ` (${author})` : ""}${note ? `\n\nNot: ${note}` : ""}\n\n${url}`;
   const encodedText = encodeURIComponent(shareText);

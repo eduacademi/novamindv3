@@ -1,9 +1,25 @@
 services:
   - type: web
-    name: novamindv3
-    env: node
-    buildCommand: npm run build
+    name: novamind
+    runtime: node
+    plan: starter
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
+    healthCheckPath: /api/health
     envVars:
       - key: NODE_ENV
         value: production
+      - key: NODE_VERSION
+        value: "22"
+      - key: APP_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: FIREBASE_SERVICE_ACCOUNT_KEY
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: SHOPIER_API_KEY
+        sync: false
+      - key: SHOPIER_API_SECRET
+        sync: false

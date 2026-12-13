@@ -14,15 +14,18 @@ interface PreviewModalProps {
   onDeleteCard: (id: string) => void;
 }
 
-export const PreviewModal: React.FC<PreviewModalProps> = ({
+export const PreviewModal: React.FC<PreviewModalProps> = (props) => {
+  if (!props.isOpen || !props.card) return null;
+  // Keyed so per-card state (note draft, delete confirm) resets when the card changes.
+  return <PreviewModalContent key={props.card.id} {...props} card={props.card} />;
+};
+
+const PreviewModalContent: React.FC<PreviewModalProps & { card: Card }> = ({
   card,
-  isOpen,
   onClose,
   onUpdateCard,
   onDeleteCard,
 }) => {
-  if (!isOpen || !card) return null;
-
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [editedNote, setEditedNote] = useState(card.note || "");
 

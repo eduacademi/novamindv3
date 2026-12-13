@@ -1,4 +1,4 @@
-const CACHE_NAME = "pwa-fikir-kutuphanesi-v2";
+const CACHE_NAME = "novamind-v3";
 
 self.addEventListener("install", () => {
   self.skipWaiting();

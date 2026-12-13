@@ -243,8 +243,8 @@ export const MindMapViewer: React.FC<MindMapViewerProps> = ({
       let data: any = {};
       try {
         data = JSON.parse(resText);
-      } catch (e) {
-        throw new Error("Lütfen Ayarlar sayfasından Gemini API anahtarınızı tanımlayın.");
+      } catch {
+        throw new Error("Sunucudan geçersiz yanıt alındı. Lütfen tekrar deneyin.");
       }
       if (!response.ok || data.error) {
         throw new Error(data.error || "Lütfen Ayarlar sayfasından Gemini API anahtarınızı tanımlayın.");

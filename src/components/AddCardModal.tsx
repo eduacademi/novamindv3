@@ -22,7 +22,7 @@ export function extractUrlsFromText(text: string): string[] {
   const matches = text.match(urlRegex) || [];
   const cleaned = matches.map((u) => {
     let clean = u;
-    while (/[.,;:\)\]\}"'>]$/.test(clean)) {
+    while (/[.,;:)\]}"'>]$/.test(clean)) {
       clean = clean.slice(0, -1);
     }
     return clean;

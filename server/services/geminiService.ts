@@ -236,7 +236,7 @@ Eğer kullanıcının sorusu mevcut verilerle tam olarak cevaplanamıyorsa, "Kü
 export async function generateIdeasWithGemini(req: Request, options: { mode: string; cards: any[]; selectedCardIds?: string[]; customPrompt?: string }) {
   const { mode, cards, selectedCardIds, customPrompt } = options;
 
-  let modeInstruction = "";
+  let modeInstruction: string;
   if (mode === "combine") {
     modeInstruction = `ÖZELLİK: "Bu İkisini Birleştir"
 Seçilen veya öne çıkan kartlar arasındaki beklenmedik kesişim noktalarından özgün, yenilikçi proje, içerik, ürün veya girişim fikirleri sentezle.`;
