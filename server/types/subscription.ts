@@ -5,6 +5,7 @@ export interface PlanFeatureLimits {
   maxDailyAiCategorize: number; // 10 free, 100 pro, -1 unlimited
   maxMonthlyMindmaps: number; // 3 free, 30 pro, -1 unlimited
   maxMonthlyIdeas: number; // 3 free, 30 pro, -1 unlimited
+  maxDailyChat: number; // AI assistant messages per day
   hasServerAiKey: boolean; // false for free (use BYOK), true for pro/premium
   hasChromeExtension: boolean;
   hasWeeklyDigest: boolean;
@@ -16,6 +17,7 @@ export const PLAN_LIMITS: Record<PlanType, PlanFeatureLimits> = {
     maxDailyAiCategorize: 10,
     maxMonthlyMindmaps: 3,
     maxMonthlyIdeas: 3,
+    maxDailyChat: 15,
     hasServerAiKey: false, // free users use BYOK (own key) or limited fallback
     hasChromeExtension: false,
     hasWeeklyDigest: false,
@@ -25,6 +27,7 @@ export const PLAN_LIMITS: Record<PlanType, PlanFeatureLimits> = {
     maxDailyAiCategorize: 100,
     maxMonthlyMindmaps: 30,
     maxMonthlyIdeas: 30,
+    maxDailyChat: 200,
     hasServerAiKey: true,
     hasChromeExtension: true,
     hasWeeklyDigest: true,
@@ -34,6 +37,7 @@ export const PLAN_LIMITS: Record<PlanType, PlanFeatureLimits> = {
     maxDailyAiCategorize: -1,
     maxMonthlyMindmaps: -1,
     maxMonthlyIdeas: -1,
+    maxDailyChat: -1,
     hasServerAiKey: true,
     hasChromeExtension: true,
     hasWeeklyDigest: true,

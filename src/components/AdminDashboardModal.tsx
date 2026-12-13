@@ -4,6 +4,7 @@ import {
   CheckCircle2, AlertTriangle, Clock, Activity, Zap, Play, Lock, Database, CreditCard
 } from "lucide-react";
 import { toast } from "sonner";
+import { apiFetch } from "../lib/api";
 
 interface AdminDashboardModalProps {
   isOpen: boolean;
@@ -35,7 +36,7 @@ interface RouterMetrics {
 }
 
 export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen, onClose }) => {
-  const [adminSecret, setAdminSecret] = useState<string>(() => localStorage.getItem("admin_secret_key") || "");
+  const [adminSecret, setAdminSecret] = useState<string>(() => sessionStorage.getItem("admin_secret_key") || "");
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [passwordInput, setPasswordInput] = useState<string>("");
   const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
@@ -54,46 +55,23 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
   const [newIsFree, setNewIsFree] = useState(true);
   const [isSubmittingKey, setIsSubmittingKey] = useState(false);
 
-  // Verify stored secret on mount or login
+  // Admins signed in with an ADMIN_EMAILS account are authorized by their ID token.
+  // ADMIN_SECRET_KEY can still be entered as a fallback (e.g. break-glass access).
   useEffect(() => {
-    if (adminSecret && isOpen) {
-      verifySecret(adminSecret);
-    }
+    if (isOpen) fetchAdminData(adminSecret, true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
   const verifySecret = async (secretToTest: string) => {
     setIsLoggingIn(true);
-    try {
-      const res = await fetch("/api/admin/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ secret: secretToTest }),
-      });
-      const text = await res.text();
-      let data: any = {};
-      try {
-        data = JSON.parse(text);
-      } catch (err) {
-        data = { error: "Sunucu yanıt vermedi." };
-      }
-      if (res.ok && data.success) {
-        setIsAuthenticated(true);
-        localStorage.setItem("admin_secret_key", secretToTest);
-        setAdminSecret(secretToTest);
-        fetchAdminData(secretToTest);
-      } else {
-        setIsAuthenticated(false);
-        if (secretToTest === adminSecret) {
-          localStorage.removeItem("admin_secret_key");
-          setAdminSecret("");
-        }
-        toast.error(data.error || "Geçersiz Admin Şifresi!");
-      }
-    } catch (e: any) {
-      toast.error(e?.message || "Admin giriş doğrulama hatası.");
-    } finally {
-      setIsLoggingIn(false);
+    const ok = await fetchAdminData(secretToTest);
+    if (ok) {
+      sessionStorage.setItem("admin_secret_key", secretToTest);
+      setAdminSecret(secretToTest);
+    } else {
+      toast.error("Yönetici anahtarı doğrulanamadı.");
     }
+    setIsLoggingIn(false);
   };
 
   const handleLoginSubmit = (e: React.FormEvent) => {
@@ -102,20 +80,25 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
     verifySecret(passwordInput.trim());
   };
 
-  const fetchAdminData = async (secret = adminSecret) => {
-    if (!secret) return;
+  const fetchAdminData = async (secret = adminSecret, silent = false): Promise<boolean> => {
     setIsLoading(true);
     try {
-      // Fetch Metrics & Keys
+      const headers: Record<string, string> = secret ? { "x-admin-secret": secret } : {};
       const [metricsRes, keysRes] = await Promise.all([
-        fetch("/api/admin/metrics", { headers: { "x-admin-secret": secret } }),
-        fetch("/api/admin/keys", { headers: { "x-admin-secret": secret } }),
+        apiFetch("/api/admin/metrics", { headers }),
+        apiFetch("/api/admin/keys", { headers }),
       ]);
+      if (metricsRes.status === 401 || metricsRes.status === 403) {
+        setIsAuthenticated(false);
+        if (!silent) toast.error("Yönetici yetkisi doğrulanamadı.");
+        return false;
+      }
+      setIsAuthenticated(true);
 
       if (metricsRes.ok) {
         const metricsData = await metricsRes.json();
         setMetrics(metricsData.router);
-        setNeo4jStatus(metricsData.neo4j);
+        setNeo4jStatus({ active: !!metricsData.neo4j?.configured, uri: metricsData.neo4j?.configured ? "Yapılandırıldı" : "Bağlı değil" });
       }
 
       if (keysRes.ok) {
@@ -123,8 +106,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
         setKeysList(keysData.keys || []);
         if (keysData.metrics) setMetrics(keysData.metrics);
       }
+      return true;
     } catch (err) {
-      toast.error("Admin verileri alınamadı.");
+      toast.error("Yönetim verileri alınamadı.");
+      return false;
     } finally {
       setIsLoading(false);
     }
@@ -139,11 +124,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
 
     setIsSubmittingKey(true);
     try {
-      const res = await fetch("/api/admin/keys", {
+      const res = await apiFetch("/api/admin/keys", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-secret": adminSecret,
+          ...(adminSecret ? { "x-admin-secret": adminSecret } : {}),
         },
         body: JSON.stringify({
           key: newKeyInput.trim(),
@@ -170,9 +155,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
 
   const handleToggleKey = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/keys/${id}/toggle`, {
+      const res = await apiFetch(`/api/admin/keys/${id}/toggle`, {
         method: "POST",
-        headers: { "x-admin-secret": adminSecret },
+        headers: adminSecret ? { "x-admin-secret": adminSecret } : {},
       });
       if (res.ok) {
         toast.success("API Key durumu güncellendi.");
@@ -186,9 +171,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
   const handleDeleteKey = async (id: string) => {
     if (!window.confirm("Bu API Key'i havuzdan silmek istediğinize emin misiniz?")) return;
     try {
-      const res = await fetch(`/api/admin/keys/${id}`, {
+      const res = await apiFetch(`/api/admin/keys/${id}`, {
         method: "DELETE",
-        headers: { "x-admin-secret": adminSecret },
+        headers: adminSecret ? { "x-admin-secret": adminSecret } : {},
       });
       if (res.ok) {
         toast.success("API Key silindi.");
@@ -202,11 +187,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
   const handleTestKey = async (keyToTest?: string) => {
     toast.info("API Key doğrulanıyor...");
     try {
-      const res = await fetch("/api/admin/keys/test", {
+      const res = await apiFetch("/api/admin/keys/test", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "x-admin-secret": adminSecret,
+          ...(adminSecret ? { "x-admin-secret": adminSecret } : {}),
         },
         body: JSON.stringify({ key: keyToTest }),
       });
@@ -225,28 +210,28 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="bg-[#FAF6EE] border border-[#DCD0B9] text-[#2C221E] w-full max-w-5xl max-h-[90vh] rounded-3xl shadow-2xl flex flex-col overflow-hidden">
+      <div className="bg-surface border border-border text-fg w-full max-w-5xl max-h-[90vh] rounded-2xl shadow-pop flex flex-col overflow-hidden">
         
         {/* Modal Header */}
-        <div className="px-6 py-4 border-b border-[#E2D8C3] bg-[#F4EFE6] flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-border bg-background flex items-center justify-between">
           <div className="flex items-center space-x-3">
-            <div className="w-10 h-10 rounded-2xl bg-[#D85A30] text-white flex items-center justify-center shadow-md">
+            <div className="w-10 h-10 rounded-2xl bg-primary text-white flex items-center justify-center shadow-md">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold font-serif-fraunces text-[#3A2E22] flex items-center gap-2">
+              <h2 className="text-lg font-bold tracking-tight text-fg flex items-center gap-2">
                 <span>NovaMind SaaS Admin Paneli</span>
-                <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider font-mono font-bold bg-[#D85A30]/10 text-[#D85A30] border border-[#D85A30]/20 rounded-full">
+                <span className="px-2 py-0.5 text-[10px] uppercase tracking-wider font-mono font-bold bg-primary/10 text-primary border border-primary/20 rounded-full">
                   v3.0 Core
                 </span>
               </h2>
-              <p className="text-xs text-[#786958]">Smart API Key Rotatör & Sistem Yönetim Merkezi</p>
+              <p className="text-xs text-fg-subtle">Smart API Key Rotatör & Sistem Yönetim Merkezi</p>
             </div>
           </div>
 
           <button
             onClick={onClose}
-            className="p-2 rounded-xl text-[#786958] hover:text-[#3A2E22] hover:bg-[#EBE2D0] transition-colors cursor-pointer"
+            className="p-2 rounded-xl text-fg-subtle hover:text-fg hover:bg-muted transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -256,15 +241,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
         {!isAuthenticated ? (
           /* Password Prompt Screen */
           <div className="p-8 sm:p-12 flex flex-col items-center justify-center text-center max-w-md mx-auto my-auto">
-            <div className="w-16 h-16 rounded-3xl bg-[#EBE2D0] border border-[#DCD0B9] flex items-center justify-center text-[#D85A30] mb-5 shadow-inner">
+            <div className="w-16 h-16 rounded-2xl bg-muted border border-border flex items-center justify-center text-primary mb-5 shadow-inner">
               <Lock className="w-8 h-8" />
             </div>
-            <h3 className="text-xl font-bold font-serif-fraunces text-[#3A2E22] mb-2">
+            <h3 className="text-xl font-bold tracking-tight text-fg mb-2">
               Yönetici Girişi Yapın
             </h3>
-            <p className="text-xs text-[#786958] mb-6 leading-relaxed">
-              API key havuzunu ve sistem parametrelerini yönetmek için Admin Gizli Şifrenizi girin.
-              *(Varsayılan şifre: <code className="font-mono text-[#D85A30] bg-[#EBE2D0] px-1.5 py-0.5 rounded font-bold">maviadam123</code>)*
+            <p className="text-xs text-fg-subtle mb-6 leading-relaxed">
+              Hesabın ADMIN_EMAILS listesinde değilse, sunucuda tanımlı ADMIN_SECRET_KEY değerini girerek erişebilirsin.
             </p>
 
             <form onSubmit={handleLoginSubmit} className="w-full space-y-3">
@@ -273,13 +257,13 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
                 placeholder="Admin Secret Password..."
-                className="w-full px-4 py-3 bg-[#FBF7EC] border border-[#DCD0B9] focus:border-[#D85A30] rounded-xl text-sm font-mono text-[#3A2E22] outline-none shadow-sm transition-all"
+                className="w-full px-4 py-3 bg-surface border border-border focus:border-primary rounded-xl text-sm font-mono text-fg outline-none shadow-card transition-all"
                 autoFocus
               />
               <button
                 type="submit"
                 disabled={isLoggingIn}
-                className="w-full py-3 bg-[#D85A30] hover:bg-[#C84A20] active:bg-[#B83A10] text-[#FBF7EC] font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
+                className="w-full py-3 bg-primary hover:bg-primary-hover active:bg-primary-hover text-white font-bold text-sm rounded-xl transition-all shadow-md flex items-center justify-center space-x-2 cursor-pointer disabled:opacity-50"
               >
                 {isLoggingIn ? (
                   <RefreshCw className="w-4 h-4 animate-spin" />
@@ -297,17 +281,17 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
           <div className="flex-1 flex flex-col overflow-hidden">
             
             {/* Top Navigation Tabs */}
-            <div className="px-6 bg-[#F4EFE6] border-b border-[#E2D8C3] flex items-center justify-between">
+            <div className="px-6 bg-background border-b border-border flex items-center justify-between">
               <div className="flex space-x-1 py-2 overflow-x-auto">
                 <button
                   onClick={() => setActiveTab("keys")}
                   className={`px-4 py-2 text-xs font-bold rounded-xl flex items-center space-x-2 transition-all cursor-pointer ${
                     activeTab === "keys"
-                      ? "bg-[#FBF7EC] text-[#3A2E22] shadow-sm border border-[#DCD0B9]"
-                      : "text-[#786958] hover:bg-[#EBE2D0]/60"
+                      ? "bg-surface text-fg shadow-card border border-border"
+                      : "text-fg-subtle hover:bg-muted/60"
                   }`}
                 >
-                  <Key className="w-4 h-4 text-[#D85A30]" />
+                  <Key className="w-4 h-4 text-primary" />
                   <span>API Key Havuzu & Router</span>
                 </button>
 
@@ -315,11 +299,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                   onClick={() => setActiveTab("analytics")}
                   className={`px-4 py-2 text-xs font-bold rounded-xl flex items-center space-x-2 transition-all cursor-pointer ${
                     activeTab === "analytics"
-                      ? "bg-[#FBF7EC] text-[#3A2E22] shadow-sm border border-[#DCD0B9]"
-                      : "text-[#786958] hover:bg-[#EBE2D0]/60"
+                      ? "bg-surface text-fg shadow-card border border-border"
+                      : "text-fg-subtle hover:bg-muted/60"
                   }`}
                 >
-                  <Activity className="w-4 h-4 text-[#3B7A57]" />
+                  <Activity className="w-4 h-4 text-success" />
                   <span>Sistem Metrikleri</span>
                 </button>
 
@@ -327,11 +311,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                   onClick={() => setActiveTab("users")}
                   className={`px-4 py-2 text-xs font-bold rounded-xl flex items-center space-x-2 transition-all cursor-pointer ${
                     activeTab === "users"
-                      ? "bg-[#FBF7EC] text-[#3A2E22] shadow-sm border border-[#DCD0B9]"
-                      : "text-[#786958] hover:bg-[#EBE2D0]/60"
+                      ? "bg-surface text-fg shadow-card border border-border"
+                      : "text-fg-subtle hover:bg-muted/60"
                   }`}
                 >
-                  <Users className="w-4 h-4 text-[#6B5A47]" />
+                  <Users className="w-4 h-4 text-fg-muted" />
                   <span>Abonelik Paketleri</span>
                 </button>
 
@@ -339,11 +323,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                   onClick={() => setActiveTab("settings")}
                   className={`px-4 py-2 text-xs font-bold rounded-xl flex items-center space-x-2 transition-all cursor-pointer ${
                     activeTab === "settings"
-                      ? "bg-[#FBF7EC] text-[#3A2E22] shadow-sm border border-[#DCD0B9]"
-                      : "text-[#786958] hover:bg-[#EBE2D0]/60"
+                      ? "bg-surface text-fg shadow-card border border-border"
+                      : "text-fg-subtle hover:bg-muted/60"
                   }`}
                 >
-                  <Settings className="w-4 h-4 text-[#786958]" />
+                  <Settings className="w-4 h-4 text-fg-subtle" />
                   <span>Ödeme & Entegrasyonlar</span>
                 </button>
               </div>
@@ -351,10 +335,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
               <button
                 onClick={() => fetchAdminData()}
                 disabled={isLoading}
-                className="p-2 text-[#786958] hover:text-[#3A2E22] hover:bg-[#EBE2D0] rounded-xl transition-all cursor-pointer"
+                className="p-2 text-fg-subtle hover:text-fg hover:bg-muted rounded-xl transition-all cursor-pointer"
                 title="Yenile"
               >
-                <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin text-[#D85A30]" : ""}`} />
+                <RefreshCw className={`w-4 h-4 ${isLoading ? "animate-spin text-primary" : ""}`} />
               </button>
             </div>
 
@@ -366,10 +350,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                 <div className="space-y-6 animate-in fade-in duration-150">
                   
                   {/* Banner / Info */}
-                  <div className="p-4 rounded-2xl bg-[#EBE2D0]/60 border border-[#DCD0B9] flex items-start space-x-3">
-                    <Zap className="w-5 h-5 text-[#D85A30] shrink-0 mt-0.5" />
-                    <div className="text-xs text-[#5A4A34] space-y-1">
-                      <p className="font-bold text-[#3A2E22]">Akıllı Rotasyonlu API Key Havuzu (Smart Failover)</p>
+                  <div className="p-4 rounded-2xl bg-muted/60 border border-border flex items-start space-x-3">
+                    <Zap className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                    <div className="text-xs text-fg-muted space-y-1">
+                      <p className="font-bold text-fg">Akıllı Rotasyonlu API Key Havuzu (Smart Failover)</p>
                       <p className="leading-relaxed">
                         Eklediğiniz **ücretsiz (Free) veya Pro** Gemini API key'leri havuzda toplanır. Bir key kotaya girdiğinde (HTTP 429 Rate Limit), sistem key'i otomatik olarak **5 dakika soğutmaya** alır ve isteği **kesintisiz olarak sıradaki aktif key ile tamamlar**.
                       </p>
@@ -377,9 +361,9 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                   </div>
 
                   {/* Add Key Form */}
-                  <form onSubmit={handleAddKey} className="p-5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-2xl shadow-sm space-y-4">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-[#6B5A47] flex items-center space-x-2">
-                      <Plus className="w-4 h-4 text-[#D85A30]" />
+                  <form onSubmit={handleAddKey} className="p-5 bg-surface border border-border rounded-2xl shadow-card space-y-4">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-fg-muted flex items-center space-x-2">
+                      <Plus className="w-4 h-4 text-primary" />
                       <span>Havuza Yeni API Key Ekle</span>
                     </h4>
 
@@ -390,7 +374,7 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                           value={newKeyInput}
                           onChange={(e) => setNewKeyInput(e.target.value)}
                           placeholder="Gemini API Key (AIzaSy...)"
-                          className="w-full px-3.5 py-2.5 bg-[#FAF6EE] border border-[#DCD0B9] focus:border-[#D85A30] rounded-xl text-xs font-mono outline-none"
+                          className="w-full px-3.5 py-2.5 bg-surface border border-border focus:border-primary rounded-xl text-xs font-mono outline-none"
                         />
                       </div>
                       <div className="sm:col-span-4">
@@ -399,14 +383,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                           value={newLabelInput}
                           onChange={(e) => setNewLabelInput(e.target.value)}
                           placeholder="Etiket (Ör: Free Key #1, Pro Account...)"
-                          className="w-full px-3.5 py-2.5 bg-[#FAF6EE] border border-[#DCD0B9] focus:border-[#D85A30] rounded-xl text-xs outline-none"
+                          className="w-full px-3.5 py-2.5 bg-surface border border-border focus:border-primary rounded-xl text-xs outline-none"
                         />
                       </div>
                       <div className="sm:col-span-2 flex items-center justify-end space-x-2">
                         <button
                           type="submit"
                           disabled={isSubmittingKey}
-                          className="w-full py-2.5 bg-[#D85A30] hover:bg-[#C84A20] text-white font-bold text-xs rounded-xl shadow-sm transition-all flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-50"
+                          className="w-full py-2.5 bg-primary hover:bg-primary-hover text-white font-bold text-xs rounded-xl shadow-card transition-all flex items-center justify-center space-x-1.5 cursor-pointer disabled:opacity-50"
                         >
                           {isSubmittingKey ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Plus className="w-3.5 h-3.5" />}
                           <span>Ekle</span>
@@ -416,24 +400,24 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                   </form>
 
                   {/* Keys Table */}
-                  <div className="bg-[#FBF7EC] border border-[#DCD0B9] rounded-2xl overflow-hidden shadow-sm">
-                    <div className="px-5 py-3.5 border-b border-[#E2D8C3] bg-[#F4EFE6] flex items-center justify-between">
-                      <h4 className="text-xs font-bold text-[#3A2E22] flex items-center space-x-2">
-                        <Key className="w-4 h-4 text-[#D85A30]" />
+                  <div className="bg-surface border border-border rounded-2xl overflow-hidden shadow-card">
+                    <div className="px-5 py-3.5 border-b border-border bg-background flex items-center justify-between">
+                      <h4 className="text-xs font-bold text-fg flex items-center space-x-2">
+                        <Key className="w-4 h-4 text-primary" />
                         <span>Aktif Havuzdaki API Key'ler ({keysList.length})</span>
                       </h4>
                       <button
                         onClick={() => handleTestKey()}
-                        className="px-3 py-1 bg-[#EBE2D0] hover:bg-[#DCD0B9] text-[#3A2E22] text-xs font-semibold rounded-lg flex items-center space-x-1.5 transition-colors cursor-pointer"
+                        className="px-3 py-1 bg-muted hover:bg-muted-strong text-fg text-xs font-semibold rounded-lg flex items-center space-x-1.5 transition-colors cursor-pointer"
                       >
-                        <Play className="w-3 h-3 text-[#3B7A57]" />
+                        <Play className="w-3 h-3 text-success" />
                         <span>Rastgele Key Test Et</span>
                       </button>
                     </div>
 
                     <div className="overflow-x-auto">
                       <table className="w-full text-left text-xs">
-                        <thead className="bg-[#EBE2D0]/50 text-[#6B5A47] font-semibold border-b border-[#DCD0B9]">
+                        <thead className="bg-muted/50 text-fg-muted font-semibold border-b border-border">
                           <tr>
                             <th className="px-4 py-3">Durum</th>
                             <th className="px-4 py-3">Etiket</th>
@@ -443,10 +427,10 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                             <th className="px-4 py-3 text-right">İşlemler</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#E2D8C3]">
+                        <tbody className="divide-y divide-border">
                           {keysList.length === 0 ? (
                             <tr>
-                              <td colSpan={6} className="px-4 py-8 text-center text-[#786958]">
+                              <td colSpan={6} className="px-4 py-8 text-center text-fg-subtle">
                                 Havuzda kayıtlı API Key bulunamadı. Yukarıdaki formdan ekleyebilirsiniz.
                               </td>
                             </tr>
@@ -454,11 +438,11 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                             keysList.map((k) => {
                               const isCooldown = k.status === "cooldown" || (k.cooldownUntil && k.cooldownUntil > Date.now());
                               return (
-                                <tr key={k.id} className="hover:bg-[#F4EFE6]/50 transition-colors">
+                                <tr key={k.id} className="hover:bg-background/50 transition-colors">
                                   <td className="px-4 py-3">
                                     {!k.isActive ? (
-                                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-slate-200 text-slate-700 flex items-center space-x-1 w-fit">
-                                        <AlertTriangle className="w-3 h-3 text-slate-500" />
+                                      <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-muted-strong text-fg flex items-center space-x-1 w-fit">
+                                        <AlertTriangle className="w-3 h-3 text-fg-muted" />
                                         <span>Devre Dışı</span>
                                       </span>
                                     ) : isCooldown ? (
@@ -473,14 +457,14 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                                       </span>
                                     )}
                                   </td>
-                                  <td className="px-4 py-3 font-semibold text-[#3A2E22]">{k.label}</td>
-                                  <td className="px-4 py-3 font-mono text-[#5A4A34]">{k.maskedKey}</td>
-                                  <td className="px-4 py-3 font-mono font-bold text-[#3B7A57]">{k.usageCount}</td>
+                                  <td className="px-4 py-3 font-semibold text-fg">{k.label}</td>
+                                  <td className="px-4 py-3 font-mono text-fg-muted">{k.maskedKey}</td>
+                                  <td className="px-4 py-3 font-mono font-bold text-success">{k.usageCount}</td>
                                   <td className="px-4 py-3 font-mono text-rose-600 font-bold">{k.errorCount}</td>
                                   <td className="px-4 py-3 text-right space-x-1">
                                     <button
                                       onClick={() => handleTestKey(k.id)}
-                                      className="px-2 py-1 bg-[#EBE2D0] hover:bg-[#DCD0B9] text-[#3A2E22] rounded-lg transition-colors cursor-pointer"
+                                      className="px-2 py-1 bg-muted hover:bg-muted-strong text-fg rounded-lg transition-colors cursor-pointer"
                                       title="Key'i Test Et"
                                     >
                                       Test
@@ -518,42 +502,42 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                 <div className="space-y-6 animate-in fade-in duration-150">
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                     
-                    <div className="p-5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-2xl shadow-sm flex items-center space-x-4">
-                      <div className="p-3 bg-[#D85A30]/10 text-[#D85A30] rounded-xl">
+                    <div className="p-5 bg-surface border border-border rounded-2xl shadow-card flex items-center space-x-4">
+                      <div className="p-3 bg-primary/10 text-primary rounded-xl">
                         <Activity className="w-6 h-6" />
                       </div>
                       <div>
-                        <p className="text-xs text-[#786958] font-medium">Toplam AI İsteği</p>
-                        <h3 className="text-xl font-bold font-mono text-[#3A2E22]">{metrics?.totalRequests || 0}</h3>
+                        <p className="text-xs text-fg-subtle font-medium">Toplam AI İsteği</p>
+                        <h3 className="text-xl font-bold font-mono text-fg">{metrics?.totalRequests || 0}</h3>
                       </div>
                     </div>
 
-                    <div className="p-5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-2xl shadow-sm flex items-center space-x-4">
+                    <div className="p-5 bg-surface border border-border rounded-2xl shadow-card flex items-center space-x-4">
                       <div className="p-3 bg-emerald-100 text-emerald-700 rounded-xl">
                         <CheckCircle2 className="w-6 h-6" />
                       </div>
                       <div>
-                        <p className="text-xs text-[#786958] font-medium">Başarılı Yanıtlar</p>
+                        <p className="text-xs text-fg-subtle font-medium">Başarılı Yanıtlar</p>
                         <h3 className="text-xl font-bold font-mono text-emerald-700">{metrics?.successfulRequests || 0}</h3>
                       </div>
                     </div>
 
-                    <div className="p-5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-2xl shadow-sm flex items-center space-x-4">
+                    <div className="p-5 bg-surface border border-border rounded-2xl shadow-card flex items-center space-x-4">
                       <div className="p-3 bg-amber-100 text-amber-700 rounded-xl">
                         <RefreshCw className="w-6 h-6" />
                       </div>
                       <div>
-                        <p className="text-xs text-[#786958] font-medium">Otomatik Failover Sayısı</p>
+                        <p className="text-xs text-fg-subtle font-medium">Otomatik Failover Sayısı</p>
                         <h3 className="text-xl font-bold font-mono text-amber-700">{metrics?.failoverCount || 0}</h3>
                       </div>
                     </div>
 
-                    <div className="p-5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-2xl shadow-sm flex items-center space-x-4">
+                    <div className="p-5 bg-surface border border-border rounded-2xl shadow-card flex items-center space-x-4">
                       <div className="p-3 bg-rose-100 text-rose-700 rounded-xl">
                         <Clock className="w-6 h-6" />
                       </div>
                       <div>
-                        <p className="text-xs text-[#786958] font-medium">429 Rate Limit Yakalanma</p>
+                        <p className="text-xs text-fg-subtle font-medium">429 Rate Limit Yakalanma</p>
                         <h3 className="text-xl font-bold font-mono text-rose-700">{metrics?.rateLimitCount || 0}</h3>
                       </div>
                     </div>
@@ -561,16 +545,16 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
                   </div>
 
                   {/* Neo4j Database Info */}
-                  <div className="p-5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-2xl shadow-sm space-y-3">
-                    <h4 className="text-xs font-bold text-[#3A2E22] flex items-center space-x-2">
-                      <Database className="w-4 h-4 text-[#D85A30]" />
+                  <div className="p-5 bg-surface border border-border rounded-2xl shadow-card space-y-3">
+                    <h4 className="text-xs font-bold text-fg flex items-center space-x-2">
+                      <Database className="w-4 h-4 text-primary" />
                       <span>Neo4j Graph Veritabanı Durumu</span>
                     </h4>
                     <div className="flex items-center space-x-3 text-xs">
-                      <span className={`px-2.5 py-1 rounded-full font-bold ${neo4jStatus?.active ? "bg-emerald-100 text-emerald-800" : "bg-slate-200 text-slate-700"}`}>
+                      <span className={`px-2.5 py-1 rounded-full font-bold ${neo4jStatus?.active ? "bg-emerald-100 text-emerald-800" : "bg-muted-strong text-fg"}`}>
                         {neo4jStatus?.active ? "🟢 Bağlı & Aktif" : "⚪ Yerel Mod (Neo4j Bağlantısı Yok)"}
                       </span>
-                      <span className="font-mono text-[#786958]">URI: {neo4jStatus?.uri}</span>
+                      <span className="font-mono text-fg-subtle">URI: {neo4jStatus?.uri}</span>
                     </div>
                   </div>
                 </div>
@@ -579,26 +563,26 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
               {/* TAB 3: USERS & SUBSCRIPTION MANAGEMENTS */}
               {activeTab === "users" && (
                 <div className="space-y-6 animate-in fade-in duration-150">
-                  <div className="p-5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-2xl shadow-sm space-y-4">
-                    <h4 className="text-xs font-bold text-[#3A2E22] flex items-center space-x-2">
-                      <Users className="w-4 h-4 text-[#D85A30]" />
+                  <div className="p-5 bg-surface border border-border rounded-2xl shadow-card space-y-4">
+                    <h4 className="text-xs font-bold text-fg flex items-center space-x-2">
+                      <Users className="w-4 h-4 text-primary" />
                       <span>Kullanıcı Abonelik Paket Tanımları</span>
                     </h4>
                     
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs">
-                      <div className="p-4 bg-[#FAF6EE] border border-[#DCD0B9] rounded-xl space-y-2">
-                        <span className="font-bold text-[#6B5A47]">Free Plan</span>
-                        <p className="text-[#786958]">10 Otomatik Kategori, 5 Zihin Haritası, 5 Fikir Üretici</p>
+                      <div className="p-4 bg-surface border border-border rounded-xl space-y-2">
+                        <span className="font-bold text-fg-muted">Free Plan</span>
+                        <p className="text-fg-subtle">10 Otomatik Kategori, 5 Zihin Haritası, 5 Fikir Üretici</p>
                       </div>
 
-                      <div className="p-4 bg-[#FAF6EE] border border-[#D85A30]/30 rounded-xl space-y-2">
-                        <span className="font-bold text-[#D85A30]">Pro Plan (₺99/ay)</span>
-                        <p className="text-[#786958]">Sınırsız AI kategorileştirme, Zihin Haritaları, öncelikli AI router</p>
+                      <div className="p-4 bg-surface border border-primary/30 rounded-xl space-y-2">
+                        <span className="font-bold text-primary">Pro Plan (₺99/ay)</span>
+                        <p className="text-fg-subtle">Sınırsız AI kategorileştirme, Zihin Haritaları, öncelikli AI router</p>
                       </div>
 
-                      <div className="p-4 bg-[#FAF6EE] border border-[#3B7A57]/30 rounded-xl space-y-2">
-                        <span className="font-bold text-[#3B7A57]">Premium Plan (₺249/ay)</span>
-                        <p className="text-[#786958]">Tüm Pro özellikler + Neo4j Graph dışa aktarma & Özel API Desteği</p>
+                      <div className="p-4 bg-surface border border-success/30 rounded-xl space-y-2">
+                        <span className="font-bold text-success">Premium Plan (₺249/ay)</span>
+                        <p className="text-fg-subtle">Tüm Pro özellikler + Neo4j Graph dışa aktarma & Özel API Desteği</p>
                       </div>
                     </div>
                   </div>
@@ -608,20 +592,20 @@ export const AdminDashboardModal: React.FC<AdminDashboardModalProps> = ({ isOpen
               {/* TAB 4: SETTINGS & GATEWAYS */}
               {activeTab === "settings" && (
                 <div className="space-y-6 animate-in fade-in duration-150">
-                  <div className="p-5 bg-[#FBF7EC] border border-[#DCD0B9] rounded-2xl shadow-sm space-y-4">
-                    <h4 className="text-xs font-bold text-[#3A2E22] flex items-center space-x-2">
-                      <CreditCard className="w-4 h-4 text-[#D85A30]" />
+                  <div className="p-5 bg-surface border border-border rounded-2xl shadow-card space-y-4">
+                    <h4 className="text-xs font-bold text-fg flex items-center space-x-2">
+                      <CreditCard className="w-4 h-4 text-primary" />
                       <span>Shopier Ödeme Entegrasyonu Durumu</span>
                     </h4>
                     
-                    <div className="p-4 bg-[#FAF6EE] border border-[#DCD0B9] rounded-xl space-y-2 text-xs">
+                    <div className="p-4 bg-surface border border-border rounded-xl space-y-2 text-xs">
                       <div className="flex items-center justify-between">
-                        <span className="font-bold text-[#3A2E22]">Shopier API Durumu:</span>
+                        <span className="font-bold text-fg">Shopier API Durumu:</span>
                         <span className="px-2 py-0.5 text-[10px] font-bold rounded-full bg-emerald-100 text-emerald-800">
                           Aktif / Test Modu Destekli
                         </span>
                       </div>
-                      <p className="text-[#786958]">
+                      <p className="text-fg-subtle">
                         Shopier API anahtarları `.env` dosyasından veya Vercel Environment Variables kısmından yönetilebilir (`SHOPIER_API_KEY`, `SHOPIER_API_SECRET`).
                       </p>
                     </div>

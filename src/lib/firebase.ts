@@ -12,7 +12,7 @@ import {
   createUserWithEmailAndPassword
 } from "firebase/auth";
 import firebaseConfig from "../../firebase-applet-config.json";
-import { Card, ShoppingItem, ReminderItem } from "../types";
+import { Card, ShoppingItem, ReminderItem, Project } from "../types";
 
 // Initialize Firebase App
 const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
@@ -282,5 +282,51 @@ export async function deleteReminderFromFirestore(userId: string, id: string): P
     await deleteDoc(docRef);
   } catch (err) {
     console.error("Error deleting reminder:", err);
+  }
+}
+
+/**
+ * Projects (workspaces) sync, isolated per user.
+ */
+export function subscribeProjects(userId: string, onData: (items: Project[]) => void) {
+  if (!userId) return () => {};
+  return onSnapshot(
+    getUserCollection(userId, "projects"),
+    (snapshot) => {
+      const items: Project[] = [];
+      snapshot.forEach((d) => items.push(d.data() as Project));
+      items.sort((a, b) => b.created_at - a.created_at);
+      onData(items);
+    },
+    (error) => console.warn("Firestore projects sync notice:", error?.message || error)
+  );
+}
+
+export async function syncProjectToFirestore(userId: string, project: Project): Promise<void> {
+  if (!userId) return;
+  try {
+    await setDoc(getUserDoc(userId, "projects", project.id), project, { merge: true });
+  } catch (err) {
+    console.error("Error syncing project:", err);
+  }
+}
+
+export async function syncAllProjectsToFirestore(userId: string, items: Project[]): Promise<void> {
+  if (!userId || items.length === 0) return;
+  try {
+    const batch = writeBatch(db);
+    items.forEach((p) => batch.set(getUserDoc(userId, "projects", p.id), p, { merge: true }));
+    await batch.commit();
+  } catch (err) {
+    console.error("Error batch syncing projects:", err);
+  }
+}
+
+export async function deleteProjectFromFirestore(userId: string, id: string): Promise<void> {
+  if (!userId) return;
+  try {
+    await deleteDoc(getUserDoc(userId, "projects", id));
+  } catch (err) {
+    console.error("Error deleting project:", err);
   }
 }

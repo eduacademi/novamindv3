@@ -1,32 +1,23 @@
 import cors from "cors";
+import { env } from "../config/env";
 
-const allowedOrigins = [
-  process.env.APP_URL || "http://localhost:3000",
-  "http://localhost:5173",
-  "http://localhost:3000",
-  "chrome-extension://" // browser extension support
-];
+const allowed = new Set(
+  [env.appUrl, "http://localhost:3000", "http://localhost:5173", ...env.extraOrigins].filter(Boolean)
+);
+const vercelPreview = /^https:\/\/[a-z0-9-]+\.vercel\.app$/i;
 
 export const corsMiddleware = cors({
   origin: (origin, callback) => {
-    // Allow requests with no origin (like mobile apps, curl, or same-origin SPA)
+    // Same-origin requests, curl, server-to-server (no Origin header)
     if (!origin) return callback(null, true);
-    
-    const isAllowed = allowedOrigins.some(allowed => 
-      origin === allowed || origin.startsWith(allowed)
-    );
-
-    if (isAllowed) {
-      callback(null, true);
-    } else {
-      // In development, allow all origins
-      if (process.env.NODE_ENV !== "production") {
-        return callback(null, true);
-      }
-      callback(new Error("CORS politikası gereği bu kökene izin verilmiyor."));
+    if (allowed.has(origin) || origin.startsWith("chrome-extension://") || vercelPreview.test(origin)) {
+      return callback(null, true);
     }
+    if (!env.isProd) return callback(null, true);
+    return callback(null, false);
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "x-gemini-api-key"]
+  allowedHeaders: ["Content-Type", "Authorization", "x-gemini-api-key", "x-admin-secret", "x-extension-token"],
+  maxAge: 86400,
 });

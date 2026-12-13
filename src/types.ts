@@ -87,6 +87,7 @@ export interface IdeaResult {
  sourceCardTitles?: string[];
  actionSteps: string[];
  potentialTags: string[];
+ scoreReasoning?: string;
  created_at: number;
 }
 
@@ -98,3 +99,5 @@ export interface UrlMetadata {
  platform: Platform;
  metadata_source: "auto" | "manual";
 }
+
+export type AppView = "today" | "library" | "mindmap" | "ideas";

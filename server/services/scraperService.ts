@@ -217,7 +217,7 @@ export async function fetchInstagramMeta(url: string): Promise<Omit<ScrapedMetad
         const ogDescMatch = html.match(/<meta\s+(?:property|name)=["'](?:og:description|twitter:description)["']\s+content=["']([^"']+)["']/i) ||
                             html.match(/content=["']([^"']+)["']\s+(?:property|name)=["'](?:og:description|twitter:description)["']/i);
         if (ogDescMatch && ogDescMatch[1]) {
-          let rawDesc = ogDescMatch[1]
+          const rawDesc = ogDescMatch[1]
             .replace(/&amp;/g, "&")
             .replace(/&quot;/g, '"')
             .replace(/&#x27;/g, "'")
@@ -244,7 +244,7 @@ export async function fetchInstagramMeta(url: string): Promise<Omit<ScrapedMetad
         const ogTitleMatch = html.match(/<meta\s+(?:property|name)=["'](?:og:title|twitter:title)["']\s+content=["']([^"']+)["']/i) ||
                              html.match(/content=["']([^"']+)["']\s+(?:property|name)=["'](?:og:title|twitter:title)["']/i);
         if (ogTitleMatch && ogTitleMatch[1]) {
-          let rawTitle = ogTitleMatch[1].replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim();
+          const rawTitle = ogTitleMatch[1].replace(/&amp;/g, "&").replace(/&quot;/g, '"').trim();
           const userFromTitle = rawTitle.match(/\(@?([a-zA-Z0-9_.-]+)\)/) || rawTitle.match(/^([a-zA-Z0-9_.-]+)\s+on\s+Instagram/i);
           if (userFromTitle && userFromTitle[1] && !author) {
             author = `@${userFromTitle[1]}`;
@@ -306,7 +306,7 @@ export async function fetchInstagramMeta(url: string): Promise<Omit<ScrapedMetad
                                    html.match(/"caption"\s*:\s*\{\s*"text"\s*:\s*"([^"]+)"/i) ||
                                    html.match(/"caption"\s*:\s*"([^"]+)"/i);
               if (captionMatch && captionMatch[1]) {
-                let cleanCaption = captionMatch[1]
+                const cleanCaption = captionMatch[1]
                   .replace(/<[^>]+>/g, " ")
                   .replace(/\\n/g, "\n")
                   .replace(/\\"/g, '"')
@@ -476,7 +476,7 @@ export async function fetchSingleMetadata(url: string): Promise<ScrapedMetadata>
   }
 
   // Fallback domain-based format
-  let domain = "";
+  let domain: string;
   try {
     domain = new URL(cleanUrl).hostname.replace(/^www\./, "");
   } catch (e) {

@@ -80,7 +80,7 @@ class ApiKeyRouterService {
     }
   }
 
-  public getKeysPool(): Omit<ManagedApiKey, "key">[] & { maskedKey: string }[] {
+  public getKeysPool() {
     return this.keys.map((k) => ({
       id: k.id,
       label: k.label,
@@ -111,6 +111,10 @@ class ApiKeyRouterService {
       return "cooldown";
     }
     return k.status === "error" ? "error" : "active";
+  }
+
+  public hasAnyKey(): boolean {
+    return this.getAvailableKeys().length > 0 || !!process.env.GEMINI_API_KEY;
   }
 
   public getAvailableKeys(): ManagedApiKey[] {
@@ -241,8 +245,7 @@ class ApiKeyRouterService {
     const userCustomKey = req?.headers?.["x-gemini-api-key"] as string;
     if (userCustomKey) {
       const customClient = new GoogleGenAI({
-        apiKey: userCustomKey,
-        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+        apiKey: userCustomKey
       });
       return await fn(customClient);
     }
@@ -255,8 +258,7 @@ class ApiKeyRouterService {
         throw new Error("Aktif API Key bulunamadı. Lütfen Admin Paneli üzerinden yeni bir API Key ekleyin.");
       }
       const fallbackClient = new GoogleGenAI({
-        apiKey: fallbackKey,
-        httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+        apiKey: fallbackKey
       });
       return await fn(fallbackClient);
     }
@@ -271,8 +273,7 @@ class ApiKeyRouterService {
 
       try {
         const client = new GoogleGenAI({
-          apiKey,
-          httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+          apiKey
         });
 
         const result = await fn(client);

@@ -31,20 +31,20 @@ export class ErrorBoundary extends Component<Props, State> {
   public render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col items-center justify-center p-6 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mb-4 shadow-xl">
+        <div className="min-h-screen bg-background text-fg flex flex-col items-center justify-center p-6 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mb-4 shadow-pop">
             <AlertTriangle className="w-8 h-8" />
           </div>
-          <h1 className="text-2xl font-serif font-bold text-white mb-2">Bir Arayüz Hatası Oluştu</h1>
-          <p className="text-sm text-slate-400 max-w-md mb-6 leading-relaxed">
+          <h1 className="text-2xl font-bold text-fg mb-2">Bir Arayüz Hatası Oluştu</h1>
+          <p className="text-sm text-fg-muted max-w-md mb-6 leading-relaxed">
             NovaMind çalışırken beklenmeyen bir aksaklık yaşandı. Verileriniz güvendedir, sayfayı yenileyerek devam edebilirsiniz.
           </p>
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-3 text-xs text-rose-300 font-mono mb-6 max-w-lg overflow-x-auto">
+          <div className="bg-surface border border-border rounded-xl p-3 text-xs text-rose-300 font-mono mb-6 max-w-lg overflow-x-auto">
             {this.state.error?.message || "Bilinmeyen Hata"}
           </div>
           <button
             onClick={this.handleReload}
-            className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-sm rounded-xl flex items-center space-x-2 transition-all shadow-lg"
+            className="px-5 py-2.5 bg-primary hover:bg-primary text-white font-medium text-sm rounded-xl flex items-center space-x-2 transition-all shadow-lg"
           >
             <RefreshCw className="w-4 h-4" />
             <span>Sayfayı Yenile</span>

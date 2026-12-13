@@ -9,6 +9,10 @@ import {
 import { aiLimiter } from "../middleware/rateLimit";
 import { optionalAuth } from "../middleware/auth";
 import { checkAiUsageLimit } from "../middleware/usageLimiter";
+import { apiKeyRouter } from "../services/apiKeyRouter";
+
+const NO_KEY_ERROR = "Sunucuda yapılandırılmış bir Gemini API anahtarı yok. Ayarlar'dan kendi anahtarınızı ekleyebilirsiniz.";
+const hasKey = (req: any) => !!req.headers["x-gemini-api-key"] || apiKeyRouter.hasAnyKey();
 
 const router = Router();
 
@@ -17,8 +21,8 @@ router.post("/gemini/categorize", optionalAuth, aiLimiter, checkAiUsageLimit("ca
   try {
     const { items, title, description, note, url, platform } = req.body;
 
-    if (!process.env.GEMINI_API_KEY && !req.headers["x-gemini-api-key"]) {
-      return res.status(400).json({ error: "Gemini API anahtarı bulunamadı. Lütfen Ayarlar sayfasından kendi API anahtarınızı tanımlayın veya Pro pakete geçin." });
+    if (!hasKey(req)) {
+      return res.status(503).json({ error: NO_KEY_ERROR });
     }
 
     if (items && Array.isArray(items) && items.length > 0) {
@@ -43,8 +47,8 @@ router.post("/gemini/mindmap", optionalAuth, aiLimiter, checkAiUsageLimit("mindm
       return res.status(400).json({ error: "Anlamlı mindmap oluşturmak için en az 1 kart gereklidir." });
     }
 
-    if (!process.env.GEMINI_API_KEY && !req.headers["x-gemini-api-key"]) {
-      return res.status(400).json({ error: "Gemini API anahtarı bulunamadı. Lütfen Ayarlar sayfasından kendi API anahtarınızı tanımlayın veya Pro pakete geçin." });
+    if (!hasKey(req)) {
+      return res.status(503).json({ error: NO_KEY_ERROR });
     }
 
     const mindmapRoot = await generateMindmapWithGemini(req, cards);
@@ -65,8 +69,8 @@ router.post("/gemini/ideas", optionalAuth, aiLimiter, checkAiUsageLimit("ideas")
   try {
     const { mode, cards, selectedCardIds, customPrompt } = req.body;
 
-    if (!process.env.GEMINI_API_KEY && !req.headers["x-gemini-api-key"]) {
-      return res.status(400).json({ error: "Gemini API anahtarı bulunamadı. Lütfen Ayarlar sayfasından kendi API anahtarınızı tanımlayın veya Pro pakete geçin." });
+    if (!hasKey(req)) {
+      return res.status(503).json({ error: NO_KEY_ERROR });
     }
 
     if (!cards || !Array.isArray(cards) || cards.length === 0) {
@@ -82,12 +86,12 @@ router.post("/gemini/ideas", optionalAuth, aiLimiter, checkAiUsageLimit("ideas")
 });
 
 // AI Chat with Bookmarks (RAG)
-router.post("/gemini/chat", optionalAuth, aiLimiter, async (req, res, next) => {
+router.post("/gemini/chat", optionalAuth, aiLimiter, checkAiUsageLimit("chat"), async (req, res, next) => {
   try {
     const { query, cards } = req.body;
 
-    if (!process.env.GEMINI_API_KEY && !req.headers["x-gemini-api-key"]) {
-      return res.status(400).json({ error: "Gemini API anahtarı bulunamadı." });
+    if (!hasKey(req)) {
+      return res.status(503).json({ error: NO_KEY_ERROR });
     }
 
     if (!query || typeof query !== "string") {

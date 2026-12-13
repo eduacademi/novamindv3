@@ -30,9 +30,12 @@ export interface ExtensionQueueItem {
   created_at: number;
 }
 
+export interface AuthUser {
+  uid: string;
+  email?: string;
+  isAnonymous?: boolean;
+}
+
 export interface AuthenticatedRequest extends Request {
-  user?: {
-    uid: string;
-    email?: string;
-  };
+  user?: AuthUser;
 }

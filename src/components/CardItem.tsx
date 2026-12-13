@@ -1,8 +1,26 @@
 import React, { useState } from "react";
-import { ExternalLink, Star, Trash2, Edit3, Check, Youtube, Instagram, Twitter, MessageSquare, Pin, Video, FileText, Globe, AtSign, Eye, Share2, Feather } from "lucide-react";
+import {
+  ExternalLink,
+  Star,
+  Trash2,
+  Pencil,
+  Youtube,
+  Instagram,
+  Twitter,
+  MessageSquare,
+  Pin,
+  Video,
+  FileText,
+  Globe,
+  AtSign,
+  Share2,
+  Feather,
+  Check,
+} from "lucide-react";
 import { Card, Platform } from "../types";
 import { PLATFORMS } from "../lib/platformHelper";
 import { decodeHTMLEntities } from "../lib/textHelper";
+import { cn } from "../lib/utils";
 import { ShareModal } from "./ShareModal";
 
 interface CardItemProps {
@@ -13,6 +31,21 @@ interface CardItemProps {
   onDeleteCard: (id: string) => void;
   onOpenPreview?: (card: Card) => void;
 }
+
+const PLATFORM_ICON: Record<Platform, React.ReactNode> = {
+  youtube: <Youtube className="h-3.5 w-3.5 text-red-500" />,
+  tiktok: <Video className="h-3.5 w-3.5" />,
+  instagram: <Instagram className="h-3.5 w-3.5 text-pink-500" />,
+  threads: <AtSign className="h-3.5 w-3.5" />,
+  pinterest: <Pin className="h-3.5 w-3.5 text-red-600" />,
+  x: <Twitter className="h-3.5 w-3.5 text-sky-500" />,
+  reddit: <MessageSquare className="h-3.5 w-3.5 text-orange-500" />,
+  article: <FileText className="h-3.5 w-3.5 text-emerald-500" />,
+  poem: <Feather className="h-3.5 w-3.5 text-amber-500" />,
+  document: <FileText className="h-3.5 w-3.5 text-blue-500" />,
+  note: <FileText className="h-3.5 w-3.5 text-fg-subtle" />,
+  other: <Globe className="h-3.5 w-3.5 text-fg-subtle" />,
+};
 
 export const CardItem: React.FC<CardItemProps> = ({
   card,
@@ -29,233 +62,239 @@ export const CardItem: React.FC<CardItemProps> = ({
   const [isShareOpen, setIsShareOpen] = useState(false);
 
   const platformInfo = PLATFORMS[card.platform] || PLATFORMS.other;
-
-  const getPlatformIcon = (plat: Platform) => {
-    switch (plat) {
-      case "youtube": return <Youtube className="w-3.5 h-3.5 text-red-700" />;
-      case "tiktok": return <Video className="w-3.5 h-3.5 text-slate-800" />;
-      case "instagram": return <Instagram className="w-3.5 h-3.5 text-rose-700" />;
-      case "threads": return <AtSign className="w-3.5 h-3.5 text-[#3A2E22]" />;
-      case "pinterest": return <Pin className="w-3.5 h-3.5 text-red-800" />;
-      case "x": return <Twitter className="w-3.5 h-3.5 text-sky-700" />;
-      case "reddit": return <MessageSquare className="w-3.5 h-3.5 text-orange-700" />;
-      case "article": return <FileText className="w-3.5 h-3.5 text-emerald-800" />;
-      case "poem": return <Feather className="w-3.5 h-3.5 text-amber-900" />;
-      default: return <Globe className="w-3.5 h-3.5 text-[#6B5A47]" />;
-    }
-  };
-
-  const handleSaveNote = () => {
-    onUpdateCard({
-      ...card,
-      note: editedNote.trim(),
-    });
-    setIsEditingNote(false);
-  };
-
-  const handleToggleFavorite = () => {
-    onUpdateCard({
-      ...card,
-      is_favorite: !card.is_favorite,
-    });
-  };
+  const title = decodeHTMLEntities(card.title) || "İsimsiz not";
+  const note = decodeHTMLEntities(card.note);
+  const hasThumb = !!card.thumbnail_url && !imgFailed;
 
   const formattedDate = new Date(card.created_at).toLocaleDateString("tr-TR", {
     day: "numeric",
     month: "short",
-    year: "numeric"
+    year: "numeric",
   });
 
+  const saveNote = () => {
+    onUpdateCard({ ...card, note: editedNote.trim() });
+    setIsEditingNote(false);
+  };
+
   return (
-    <div className={`group relative bg-[#FBF7EC] border transition-all duration-300 rounded-xl p-4 flex flex-col justify-between paper-card-shadow transform hover:-translate-y-1 hover:rotate-0 transition-transform ${
-      isSelected
-        ? "ring-2 ring-[#D85A30] border-[#D85A30]"
-        : "border-[#DCD0B9] hover:border-[#B8AA90]"
-    }`}>
+    <article
+      className={cn(
+        "group relative flex flex-col overflow-hidden rounded-xl border bg-surface shadow-card transition-all duration-200 hover:shadow-pop",
+        isSelected ? "border-primary ring-2 ring-primary/40" : "border-border hover:border-border-strong"
+      )}
+    >
+      {/* Thumbnail */}
+      {hasThumb ? (
+        <button
+          type="button"
+          onClick={() => onOpenPreview?.(card)}
+          className="relative block aspect-[16/9] w-full overflow-hidden bg-muted cursor-pointer"
+          aria-label={`${title} önizlemesini aç`}
+        >
+          <img
+            src={card.thumbnail_url!}
+            alt=""
+            loading="lazy"
+            referrerPolicy="no-referrer"
+            className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+            onError={() => setImgFailed(true)}
+          />
+        </button>
+      ) : (
+        <div className={cn("h-1 w-full", platformInfo.topBarClass)} />
+      )}
 
-      {/* 3D Pushpin Pin Accent at Top Center */}
-      <div className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 w-3 h-3 rounded-full bg-radial from-[#F0997B] via-[#D85A30] to-[#993C1D] shadow-md border border-white/40" />
-
-      {/* Selection Checkbox */}
+      {/* Overlay controls */}
       {onToggleSelect && (
-        <div className="absolute top-3 left-3 z-20">
+        <label
+          className={cn(
+            "absolute left-2.5 top-2.5 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border bg-surface/90 backdrop-blur transition-opacity",
+            isSelected ? "border-primary opacity-100" : "border-border opacity-0 group-hover:opacity-100 focus-within:opacity-100",
+            !hasThumb && "top-3.5"
+          )}
+          title="Seç"
+        >
           <input
             type="checkbox"
             checked={isSelected}
             onChange={() => onToggleSelect(card.id)}
-            title="Seç"
-            className="w-4 h-4 rounded border-[#C4B5A0] text-[#D85A30] focus:ring-[#D85A30] cursor-pointer shadow-2xs"
+            className="sr-only"
+            aria-label="Kartı seç"
           />
-        </div>
+          {isSelected ? (
+            <span className="flex h-4 w-4 items-center justify-center rounded bg-primary text-white">
+              <Check className="h-3 w-3" strokeWidth={3} />
+            </span>
+          ) : (
+            <span className="h-4 w-4 rounded border border-border-strong" />
+          )}
+        </label>
       )}
 
-      {/* Favorite Star Button */}
       <button
-        onClick={handleToggleFavorite}
-        title={card.is_favorite ? "Favorilerden Çıkar" : "Favorilere Ekle"}
-        className="absolute top-3 right-3 z-20 p-1.5 bg-[#EBE2D0]/90 hover:bg-[#E2D6C0] text-[#3A2E22] rounded-full transition-transform hover:scale-105 border border-[#DCD0B9]"
+        type="button"
+        onClick={() => onUpdateCard({ ...card, is_favorite: !card.is_favorite })}
+        title={card.is_favorite ? "Favorilerden çıkar" : "Favorilere ekle"}
+        aria-pressed={!!card.is_favorite}
+        className={cn(
+          "absolute right-2.5 top-2.5 z-10 flex h-7 w-7 items-center justify-center rounded-md border border-border bg-surface/90 backdrop-blur transition-opacity cursor-pointer",
+          card.is_favorite ? "opacity-100" : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100",
+          !hasThumb && "top-3.5"
+        )}
       >
-        <Star className={`w-3.5 h-3.5 ${card.is_favorite ? "fill-amber-500 text-amber-600" : "text-[#8A7B5E]"}`} />
+        <Star className={cn("h-3.5 w-3.5", card.is_favorite ? "fill-amber-400 text-amber-500" : "text-fg-subtle")} />
       </button>
 
-      {/* Card Content Top Container */}
-      <div className="pt-2 space-y-3">
-
-        {/* Thumbnail Polaroid Photo Wrapper */}
-        {card.thumbnail_url && !imgFailed ? (
-          <div 
-            onClick={() => onOpenPreview?.(card)}
-            className="relative w-full h-40 bg-[#C9BFA8] rounded-md overflow-hidden cursor-pointer border-3 border-[#FBF7EC] shadow-sm group/thumb"
-          >
-            <img
-              src={card.thumbnail_url}
-              alt={card.title || "Görsel"}
-              referrerPolicy="no-referrer"
-              className="w-full h-full object-cover group-hover/thumb:scale-105 transition-transform duration-500"
-              onError={() => setImgFailed(true)}
-            />
-            <div className="absolute bottom-2 left-2 px-2 py-0.5 rounded bg-[#FBF7EC]/90 backdrop-blur-sm border border-[#DCD0B9] text-[10px] font-bold text-[#3A2E22] flex items-center space-x-1">
-              {getPlatformIcon(card.platform)}
-              <span>{platformInfo.name}</span>
-            </div>
-          </div>
-        ) : (
-          <div className="flex items-center justify-between text-xs text-[#6B5A47]">
-            <div className="inline-flex items-center space-x-1.5 px-2.5 py-1 rounded bg-[#EBE2D0] border border-[#DCD0B9] text-[11px] font-bold text-[#3A2E22]">
-              {getPlatformIcon(card.platform)}
-              <span>{platformInfo.name}</span>
-            </div>
-            <time className="text-[11px] font-mono text-[#8A7B5E]">{formattedDate}</time>
-          </div>
-        )}
-
-        {/* Washi-Tape Category Tag & Date */}
-        <div className="flex items-center justify-between gap-2">
-          <span className="inline-block bg-[#D85A30] text-[#FBF7EC] text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-xs transform -rotate-1 shadow-2xs">
-            {card.category || "Genel Not"}
+      {/* Body */}
+      <div className="flex flex-1 flex-col gap-3 p-4">
+        <div className={cn("flex items-center gap-2 text-xs text-fg-subtle", !hasThumb && onToggleSelect && "pl-8 pr-8")}>
+          <span className="inline-flex items-center gap-1.5 font-medium text-fg-muted">
+            {PLATFORM_ICON[card.platform] || PLATFORM_ICON.other}
+            {platformInfo.name}
           </span>
-          {card.thumbnail_url && (
-            <time className="text-[11px] font-mono text-[#8A7B5E]">{formattedDate}</time>
-          )}
+          <span aria-hidden>·</span>
+          <time dateTime={new Date(card.created_at).toISOString()}>{formattedDate}</time>
         </div>
 
-        {/* Title in Editorial Serif */}
-        <h3 
+        <h3
           onClick={() => onOpenPreview?.(card)}
-          className="font-serif-fraunces font-bold text-[#3A2E22] text-base leading-snug line-clamp-2 hover:text-[#D85A30] transition-colors cursor-pointer"
+          className="line-clamp-2 cursor-pointer text-[15px] font-semibold leading-snug tracking-tight text-fg transition-colors hover:text-primary"
         >
-          {decodeHTMLEntities(card.title) || "İsimsiz Not"}
+          {title}
         </h3>
 
-        {/* Handwritten Personal Note Snippet (Caveat Cursive Font) */}
-        <div className="bg-[#F5EFE0] border border-dashed border-[#C4B5A0] p-3 rounded-lg space-y-1">
-          <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-[#8A7B5E]">
-            <span>Kişisel Notunuz</span>
-            {!isEditingNote && (
-              <button
-                onClick={() => setIsEditingNote(true)}
-                className="p-1 hover:bg-[#EBE2D0] rounded text-[#6B5A47] transition-colors cursor-pointer"
-                title="Notu Düzenle"
-              >
-                <Edit3 className="w-3 h-3" />
+        {isEditingNote ? (
+          <div className="space-y-2">
+            <textarea
+              rows={3}
+              value={editedNote}
+              autoFocus
+              onChange={(e) => setEditedNote(e.target.value)}
+              className="nm-input resize-none text-[13px]"
+              placeholder="Bu kaynakla ilgili notun..."
+            />
+            <div className="flex justify-end gap-1.5">
+              <button onClick={() => setIsEditingNote(false)} className="nm-btn-ghost px-2.5 py-1 text-xs">
+                İptal
               </button>
-            )}
-          </div>
-
-          {isEditingNote ? (
-            <div className="space-y-2 mt-1">
-              <textarea
-                rows={3}
-                value={editedNote}
-                onChange={(e) => setEditedNote(e.target.value)}
-                className="w-full p-2 bg-[#FBF7EC] border border-[#C4B5A0] rounded text-xs text-[#2C221E] focus:outline-none focus:border-[#D85A30]"
-              />
-              <div className="flex justify-end space-x-1">
-                <button
-                  onClick={() => setIsEditingNote(false)}
-                  className="px-2 py-1 text-[10px] text-[#6B5A47] hover:bg-[#EBE2D0] rounded"
-                >
-                  İptal
-                </button>
-                <button
-                  onClick={handleSaveNote}
-                  className="px-2.5 py-1 text-[10px] bg-[#D85A30] text-[#FBF7EC] font-bold rounded shadow-2xs"
-                >
-                  Kaydet
-                </button>
-              </div>
+              <button onClick={saveNote} className="nm-btn-primary px-2.5 py-1 text-xs">
+                Kaydet
+              </button>
             </div>
-          ) : (
-            <p className="font-handwriting text-lg text-[#5A4A34] leading-relaxed line-clamp-3">
-              "{decodeHTMLEntities(card.note) || "Henüz özel not eklenmedi."}"
-            </p>
-          )}
-        </div>
+          </div>
+        ) : note ? (
+          <button
+            type="button"
+            onClick={() => setIsEditingNote(true)}
+            className="group/note rounded-lg border-l-2 border-primary/40 bg-muted/60 px-3 py-2 text-left text-[13px] leading-relaxed text-fg-muted transition-colors hover:bg-muted cursor-text"
+            title="Notu düzenle"
+          >
+            <span className="line-clamp-3">{note}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setIsEditingNote(true)}
+            className="inline-flex items-center gap-1.5 self-start text-xs text-fg-subtle hover:text-primary cursor-pointer"
+          >
+            <Pencil className="h-3 w-3" /> Not ekle
+          </button>
+        )}
 
+        {(card.category || card.tags?.length > 0) && (
+          <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1">
+            {card.category && (
+              <span className="rounded-md bg-primary-soft px-2 py-0.5 text-[11px] font-medium text-primary-soft-fg">
+                {card.category}
+              </span>
+            )}
+            {card.tags?.slice(0, 3).map((tag) => (
+              <span key={tag} className="rounded-md bg-muted px-1.5 py-0.5 text-[11px] text-fg-muted">
+                #{tag}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
-      {/* Card Footer Action Row */}
-      <div className="pt-3 mt-3 border-t border-dashed border-[#DCD0B9] flex items-center justify-between text-xs text-[#5A4A34]">
-        <div className="flex items-center space-x-1">
-          <button
-            onClick={() => onOpenPreview?.(card)}
-            className="px-2.5 py-1 bg-[#EBE2D0] hover:bg-[#E2D6C0] text-[#3A2E22] text-[11px] font-bold rounded-md flex items-center space-x-1 transition-colors cursor-pointer"
-          >
-            <Eye className="w-3.5 h-3.5 text-[#D85A30]" />
-            <span>İncele</span>
-          </button>
-          
-          <button
-            onClick={() => setIsShareOpen(true)}
-            className="p-1 hover:bg-[#EBE2D0] rounded text-[#786958] transition-colors cursor-pointer"
-            title="Paylaş"
-          >
-            <Share2 className="w-3.5 h-3.5" />
-          </button>
+      {/* Footer */}
+      <div className="flex items-center justify-between border-t border-border px-2 py-1.5">
+        <div className="flex items-center">
+          <IconButton title="Notu düzenle" onClick={() => setIsEditingNote(true)}>
+            <Pencil className="h-3.5 w-3.5" />
+          </IconButton>
+          <IconButton title="Paylaş" onClick={() => setIsShareOpen(true)}>
+            <Share2 className="h-3.5 w-3.5" />
+          </IconButton>
+          {isConfirmingDelete ? (
+            <span className="ml-1 flex items-center gap-1">
+              <button
+                onClick={() => onDeleteCard(card.id)}
+                className="rounded-md bg-danger px-2 py-1 text-[11px] font-semibold text-white cursor-pointer"
+              >
+                Sil
+              </button>
+              <button
+                onClick={() => setIsConfirmingDelete(false)}
+                className="rounded-md px-2 py-1 text-[11px] text-fg-muted hover:bg-muted cursor-pointer"
+              >
+                Vazgeç
+              </button>
+            </span>
+          ) : (
+            <IconButton title="Sil" onClick={() => setIsConfirmingDelete(true)} danger>
+              <Trash2 className="h-3.5 w-3.5" />
+            </IconButton>
+          )}
         </div>
-
-        {card.url ? (
+        {card.url && (
           <a
             href={card.url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-[11px] font-bold text-[#D85A30] hover:underline flex items-center space-x-1"
+            className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-fg-muted hover:bg-muted hover:text-primary"
           >
-            <span>Bağlantı</span>
-            <ExternalLink className="w-3 h-3" />
+            Aç <ExternalLink className="h-3 w-3" />
           </a>
-        ) : isConfirmingDelete ? (
-          <div className="flex items-center space-x-1">
-            <button
-              onClick={() => onDeleteCard(card.id)}
-              className="px-2 py-0.5 bg-rose-700 text-white font-bold text-[10px] rounded"
-            >
-              Sil
-            </button>
-            <button
-              onClick={() => setIsConfirmingDelete(false)}
-              className="px-1.5 py-0.5 text-[10px] text-[#786958]"
-            >
-              İptal
-            </button>
-          </div>
-        ) : (
-          <button
-            onClick={() => setIsConfirmingDelete(true)}
-            className="p-1 text-[#8A7B5E] hover:text-rose-700 transition-colors cursor-pointer"
-            title="Sil"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
         )}
       </div>
 
       <ShareModal
-        card={card}
         isOpen={isShareOpen}
         onClose={() => setIsShareOpen(false)}
+        title={title}
+        url={card.url}
+        note={card.note}
+        author={card.author}
       />
-
-    </div>
+    </article>
   );
 };
+
+function IconButton({
+  children,
+  title,
+  onClick,
+  danger,
+}: {
+  children: React.ReactNode;
+  title: string;
+  onClick: () => void;
+  danger?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      onClick={onClick}
+      className={cn(
+        "flex h-7 w-7 items-center justify-center rounded-md text-fg-subtle transition-colors hover:bg-muted cursor-pointer",
+        danger ? "hover:text-danger" : "hover:text-fg"
+      )}
+    >
+      {children}
+    </button>
+  );
+}

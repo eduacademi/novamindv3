@@ -3,6 +3,7 @@ import { X as CloseIcon, Link as LinkIcon, Sparkles, AlertCircle, Loader2, Tag, 
 import { Card, Platform, Project, UserFocus } from "../types";
 import { detectPlatform, PLATFORMS } from "../lib/platformHelper";
 import { decodeHTMLEntities } from "../lib/textHelper";
+import { apiFetch } from "../lib/api";
 
 interface AddCardModalProps {
   isOpen: boolean;
@@ -21,7 +22,7 @@ export function extractUrlsFromText(text: string): string[] {
   const matches = text.match(urlRegex) || [];
   const cleaned = matches.map((u) => {
     let clean = u;
-    while (/[.,;:\)\]\}"'>]$/.test(clean)) {
+    while (/[.,;:)\]}"'>]$/.test(clean)) {
       clean = clean.slice(0, -1);
     }
     return clean;
@@ -131,9 +132,9 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
     if (!url) return;
     setIsLoadingMetadata(true);
     try {
-      const response = await fetch("/api/metadata", {
+      const response = await apiFetch("/api/metadata", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-gemini-api-key": localStorage.getItem("x-gemini-api-key") || "" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ url }),
       });
       const data = await response.json();
@@ -159,9 +160,9 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
 
     setIsFetchingBatch(true);
     try {
-      const response = await fetch("/api/batch-metadata", {
+      const response = await apiFetch("/api/batch-metadata", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-gemini-api-key": localStorage.getItem("x-gemini-api-key") || "" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ urls }),
       });
       const data = await response.json();
@@ -222,9 +223,9 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
     try {
       if (addMode === "bulk" && bulkItems.length > 0) {
         // Send bulk items to analyze each separately
-        const response = await fetch("/api/gemini/categorize", {
+        const response = await apiFetch("/api/gemini/categorize", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-gemini-api-key": localStorage.getItem("x-gemini-api-key") || "" },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ items: bulkItems }),
         });
         const data = await response.json();
@@ -236,9 +237,9 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
           })));
         }
       } else {
-        const response = await fetch("/api/gemini/categorize", {
+        const response = await apiFetch("/api/gemini/categorize", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "x-gemini-api-key": localStorage.getItem("x-gemini-api-key") || "" },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             title,
             description,
@@ -289,9 +290,9 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
 
         setIsFetchingBatch(true);
         try {
-          const resp = await fetch("/api/batch-metadata", {
+          const resp = await apiFetch("/api/batch-metadata", {
             method: "POST",
-            headers: { "Content-Type": "application/json", "x-gemini-api-key": localStorage.getItem("x-gemini-api-key") || "" },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ urls }),
           });
           const data = await resp.json();
@@ -409,40 +410,40 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
   const getPlatformIcon = (plat: Platform) => {
     switch (plat) {
       case "youtube": return <Youtube className="w-4 h-4 text-red-600" />;
-      case "tiktok": return <Video className="w-4 h-4 text-slate-800" />;
+      case "tiktok": return <Video className="w-4 h-4 text-fg" />;
       case "instagram": return <Instagram className="w-4 h-4 text-pink-600" />;
-      case "threads": return <AtSign className="w-4 h-4 text-zinc-900" />;
+      case "threads": return <AtSign className="w-4 h-4 text-fg" />;
       case "pinterest": return <Pin className="w-4 h-4 text-rose-600" />;
       case "x": return <Twitter className="w-4 h-4 text-sky-500" />;
       case "reddit": return <MessageSquare className="w-4 h-4 text-orange-600" />;
-      case "article": return <FileText className="w-4 h-4 text-indigo-600" />;
-      default: return <Globe className="w-4 h-4 text-gray-600" />;
+      case "article": return <FileText className="w-4 h-4 text-primary" />;
+      default: return <Globe className="w-4 h-4 text-fg-muted" />;
     }
   };
 
   const currentPlatformInfo = PLATFORMS[platform];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in duration-200">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm animate-in fade-in duration-200">
+      <div className="bg-surface border border-border rounded-2xl shadow-pop max-w-2xl w-full max-h-[90vh] overflow-y-auto">
         
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-slate-100">
+        <div className="flex items-center justify-between p-5 border-b border-border">
           <div className="flex items-center space-x-2">
-            <div className="p-2 bg-indigo-50 text-indigo-600 rounded-xl">
+            <div className="p-2 bg-primary-soft text-primary rounded-xl">
               {addMode === "link" && <LinkIcon className="w-5 h-5" />}
               {addMode === "note" && <BookOpen className="w-5 h-5 text-amber-600" />}
               {addMode === "pdf" && <FileText className="w-5 h-5 text-rose-600" />}
-              {addMode === "bulk" && <Layers className="w-5 h-5 text-indigo-600" />}
+              {addMode === "bulk" && <Layers className="w-5 h-5 text-primary" />}
             </div>
             <div>
-              <h2 className="text-lg font-bold text-slate-900 font-serif">
+              <h2 className="text-lg font-bold text-fg">
                 {addMode === "link" && "Yeni Bağlantı & Medya Ekle"}
                 {addMode === "note" && "Kişisel Not & Şiir Ekle"}
                 {addMode === "pdf" && "PDF & Döküman Ekle"}
                 {addMode === "bulk" && "Toplu Link Ayıklama"}
               </h2>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-fg-muted">
                 {addMode === "link" && "YouTube, Instagram, X, TikTok veya Web makale linki ekleyin."}
                 {addMode === "note" && "Kendi fikirlerinizi, kişisel notlarınızı veya şiirlerinizi kaydedin."}
                 {addMode === "pdf" && "Çalışma dökümanlarınızı veya PDF özeti notlarınızı kaydedin."}
@@ -452,7 +453,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 rounded-xl hover:bg-slate-100 transition-colors"
+            className="p-2 text-fg-subtle hover:text-fg-muted rounded-xl hover:bg-muted transition-colors"
           >
             <CloseIcon className="w-5 h-5" />
           </button>
@@ -462,7 +463,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           
           {/* Mode Switcher Tabs */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 bg-slate-100 p-1 rounded-xl gap-1">
+          <div className="grid grid-cols-2 sm:grid-cols-4 bg-muted p-1 rounded-xl gap-1">
             <button
               type="button"
               onClick={() => {
@@ -471,12 +472,12 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
               }}
               className={`py-2 px-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center space-x-1.5 ${
                 addMode === "link" 
-                  ? "bg-white text-indigo-700 shadow-sm border border-indigo-100" 
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-surface text-primary-soft-fg shadow-card border border-primary/30" 
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
-              <LinkIcon className="w-3.5 h-3.5 text-indigo-600" />
-              <span>🔗 Link Ekle</span>
+              <LinkIcon className="w-3.5 h-3.5 text-primary" />
+              <span>Link Ekle</span>
             </button>
 
             <button
@@ -488,12 +489,12 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
               }}
               className={`py-2 px-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center space-x-1.5 ${
                 addMode === "note" 
-                  ? "bg-white text-amber-800 shadow-sm border border-amber-200" 
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-surface text-amber-800 shadow-card border border-amber-200" 
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
               <BookOpen className="w-3.5 h-3.5 text-amber-600" />
-              <span>📝 Not & Şiir</span>
+              <span>Not & Şiir</span>
             </button>
 
             <button
@@ -506,12 +507,12 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
               }}
               className={`py-2 px-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center space-x-1.5 ${
                 addMode === "pdf" 
-                  ? "bg-white text-rose-800 shadow-sm border border-rose-200" 
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-surface text-rose-800 shadow-card border border-rose-200" 
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
               <FileText className="w-3.5 h-3.5 text-rose-600" />
-              <span>📄 PDF / Döküman</span>
+              <span>PDF / Döküman</span>
             </button>
 
             <button
@@ -519,12 +520,12 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
               onClick={() => setAddMode("bulk")}
               className={`py-2 px-2 text-xs font-bold rounded-lg transition-all flex items-center justify-center space-x-1.5 ${
                 addMode === "bulk" 
-                  ? "bg-white text-indigo-700 shadow-sm border border-indigo-100" 
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-surface text-primary-soft-fg shadow-card border border-primary/30" 
+                  : "text-fg-muted hover:text-fg"
               }`}
             >
-              <Layers className="w-3.5 h-3.5 text-indigo-600" />
-              <span>📚 Toplu Link</span>
+              <Layers className="w-3.5 h-3.5 text-primary" />
+              <span>Toplu Link</span>
             </button>
           </div>
 
@@ -541,8 +542,8 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
           )}
 
           {activeProject && (
-            <div className="flex items-center gap-2 rounded-xl border border-[#DCD0B9] bg-[#FBF7EC] px-3 py-2 text-xs text-[#5A4A34]">
-              <Layers className="h-4 w-4 text-[#D85A30]" />
+            <div className="flex items-center gap-2 rounded-xl border border-border bg-surface px-3 py-2 text-xs text-fg-muted">
+              <Layers className="h-4 w-4 text-primary" />
               Bu kaynak <strong>{activeProject.title}</strong> projesine eklenecek.
             </div>
           )}
@@ -552,7 +553,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
             <>
               {/* URL Input */}
               <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-fg-muted mb-1">
                   Bağlantı (URL) *
                 </label>
                 <div className="flex space-x-2">
@@ -571,7 +572,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                       }
                     }}
                     placeholder="https://www.youtube.com/watch?v=... veya TikTok, Instagram, X linki"
-                    className="flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="flex-1 px-3.5 py-2.5 bg-muted border border-border-strong rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                   <button
                     type="button"
@@ -585,7 +586,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                         setAuthor("");
                       } catch (err) {}
                     }}
-                    className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl flex items-center justify-center transition-colors"
+                    className="px-3 py-2 bg-muted hover:bg-muted-strong text-fg rounded-xl flex items-center justify-center transition-colors"
                     title="Panodan Yapıştır"
                   >
                     <ClipboardPaste className="w-5 h-5" />
@@ -594,7 +595,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                     type="button"
                     onClick={handleFetchMetadata}
                     disabled={!url || isLoadingMetadata}
-                    className="px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-white font-medium text-xs rounded-xl flex items-center space-x-1.5 transition-colors disabled:opacity-50"
+                    className="px-4 py-2.5 bg-muted hover:bg-muted-strong text-fg font-medium text-xs rounded-xl flex items-center space-x-1.5 transition-colors disabled:opacity-50"
                   >
                     {isLoadingMetadata ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -618,7 +619,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                     Algılanan Platform: {currentPlatformInfo.name}
                   </span>
                   {(!currentPlatformInfo.autoMetadataSupported) && (
-                    <span className="text-slate-500 italic">
+                    <span className="text-fg-muted italic">
                       💡 {currentPlatformInfo.name} için başlık ve notu manuel girmek önerilir.
                     </span>
                   )}
@@ -626,9 +627,9 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
               </div>
 
               {/* User Note Field */}
-              <div className="p-3.5 bg-indigo-50/50 border border-indigo-100 rounded-xl space-y-1.5">
-                <label className="block text-xs font-bold text-indigo-900 flex items-center space-x-1.5">
-                  <BookOpen className="w-4 h-4 text-indigo-600" />
+              <div className="p-3.5 bg-primary-soft/50 border border-primary/30 rounded-xl space-y-1.5">
+                <label className="block text-xs font-bold text-primary-soft-fg flex items-center space-x-1.5">
+                  <BookOpen className="w-4 h-4 text-primary" />
                   <span>{userFocus ? (isCreator ? "İçerik Açınız / Hook'unuz" : "Araştırma Notunuz / Sorunuz") : "Sizin Notunuz & Fikriniz (Opsiyonel)"}</span>
                 </label>
                 <textarea
@@ -636,14 +637,14 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder={userFocus ? focusCopy.placeholder : currentPlatformInfo.notesTip}
-                  className="w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+                  className="w-full px-3 py-2 bg-surface border border-border rounded-lg text-sm text-fg focus:ring-2 focus:ring-primary focus:outline-none"
                 />
               </div>
 
               {/* Title & Author */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-semibold text-fg-muted mb-1">
                     İçerik / Gönderi Başlığı
                   </label>
                   <input
@@ -651,12 +652,12 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="Ör: 10 Dakikada AI Uygulaması Yapmak"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 bg-muted border border-border-strong rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-semibold text-fg-muted mb-1">
                     Kanal / Yazar
                   </label>
                   <input
@@ -664,7 +665,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                     value={author}
                     onChange={(e) => setAuthor(e.target.value)}
                     placeholder="@kullanici_adi"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 bg-muted border border-border-strong rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
               </div>
@@ -672,7 +673,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
               {/* Description & Thumbnail */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-semibold text-fg-muted mb-1">
                     Kısa Açıklama / Özet
                   </label>
                   <textarea
@@ -680,12 +681,12 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="İçeriğin genel konusu..."
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 bg-muted border border-border-strong rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-semibold text-fg-muted mb-1">
                     Görsel / Kapak URL
                   </label>
                   <input
@@ -693,7 +694,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                     value={thumbnailUrl}
                     onChange={(e) => setThumbnailUrl(e.target.value)}
                     placeholder="https://..."
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 bg-muted border border-border-strong rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
               </div>
@@ -705,7 +706,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
             <div className="space-y-3.5">
               {/* Note Subtype Selector */}
               <div className="flex items-center space-x-2 text-xs">
-                <span className="font-bold text-slate-600">Not Türü:</span>
+                <span className="font-bold text-fg-muted">Not Türü:</span>
                 <button
                   type="button"
                   onClick={() => {
@@ -715,10 +716,10 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   className={`px-3 py-1 rounded-lg border font-bold transition-all ${
                     platform === "note" 
                       ? "bg-amber-100 border-amber-300 text-amber-900" 
-                      : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                      : "bg-surface border-border text-fg-muted hover:bg-muted"
                   }`}
                 >
-                  📝 Kişisel Not & Fikir
+                  Kişisel Not & Fikir
                 </button>
                 <button
                   type="button"
@@ -729,8 +730,8 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   }}
                   className={`px-3 py-1 rounded-lg border font-bold transition-all ${
                     platform === "poem" 
-                      ? "bg-purple-100 border-purple-300 text-purple-900" 
-                      : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
+                      ? "bg-primary-soft border-primary/30 text-primary-soft-fg" 
+                      : "bg-white border-border text-fg-muted hover:bg-muted"
                   }`}
                 >
                   ✍️ Şiir & Edebi Not
@@ -739,7 +740,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
 
               {/* Title Input */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-fg mb-1">
                   {platform === "poem" ? "Şiir / Edebi Metin Başlığı *" : "Not / Konu Başlığı *"}
                 </label>
                 <input
@@ -748,13 +749,13 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder={platform === "poem" ? "Ör: Sessiz Gemi" : "Ör: Haftalık Hedefler & Fikirlerim"}
-                  className="w-full px-3.5 py-2.5 bg-amber-50/30 border border-amber-200 rounded-xl text-sm text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full px-3.5 py-2.5 bg-amber-50/30 border border-amber-200 rounded-xl text-sm text-fg font-semibold focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
 
               {/* Main Text Content */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-fg mb-1">
                   {platform === "poem" ? "Şiir Metni / Mısralar *" : "Not İçeriği & Düşünceleriniz *"}
                 </label>
                 <textarea
@@ -767,13 +768,13 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                       ? "Mısralarınızı buraya yazabilirsiniz..."
                       : "Düşüncelerinizi, notlarınızı ve aklınıza gelen fikirleri buraya detaylıca yazın..."
                   }
-                  className="w-full px-3.5 py-2.5 bg-amber-50/20 border border-amber-200 rounded-xl text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500 font-serif"
+                  className="w-full px-3.5 py-2.5 bg-amber-50/20 border border-amber-200 rounded-xl text-sm text-fg leading-relaxed focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
 
               {/* Author / Poet */}
               <div>
-                <label className="block text-xs font-semibold text-slate-600 mb-1">
+                <label className="block text-xs font-semibold text-fg-muted mb-1">
                   {platform === "poem" ? "Şair / Yazar (Opsiyonel)" : "Yazar / Kaynak (Opsiyonel)"}
                 </label>
                 <input
@@ -781,7 +782,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
                   placeholder="Kendi adınız veya şair ismi..."
-                  className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
+                  className="w-full px-3 py-2 bg-muted border border-border-strong rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
             </div>
@@ -792,8 +793,8 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
             <div className="space-y-3.5">
               {/* Document Title */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  📄 PDF / Döküman Başlığı *
+                <label className="block text-xs font-bold text-fg mb-1">
+                  PDF / Döküman Başlığı *
                 </label>
                 <input
                   type="text"
@@ -801,13 +802,13 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="Ör: Yapay Zeka Trendleri Raporu 2026.pdf"
-                  className="w-full px-3.5 py-2.5 bg-rose-50/30 border border-rose-200 rounded-xl text-sm text-slate-900 font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500"
+                  className="w-full px-3.5 py-2.5 bg-rose-50/30 border border-rose-200 rounded-xl text-sm text-fg font-semibold focus:outline-none focus:ring-2 focus:ring-rose-500"
                 />
               </div>
 
               {/* Document Summary / Notes */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-fg mb-1">
                   Döküman Özeti & Çalışma Notlarınız
                 </label>
                 <textarea
@@ -815,14 +816,14 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Dökümandan çıkardığınız ana başlıklar, önemli kararlar ve çalışma özetiniz..."
-                  className="w-full px-3.5 py-2.5 bg-rose-50/20 border border-rose-200 rounded-xl text-sm text-slate-900 leading-relaxed focus:outline-none focus:ring-2 focus:ring-rose-500 font-serif"
+                  className="w-full px-3.5 py-2.5 bg-rose-50/20 border border-rose-200 rounded-xl text-sm text-fg leading-relaxed focus:outline-none focus:ring-2 focus:ring-rose-500"
                 />
               </div>
 
               {/* Optional PDF / Drive Link */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-semibold text-fg-muted mb-1">
                     PDF Bağlantısı / Drive URL (Opsiyonel)
                   </label>
                   <input
@@ -830,12 +831,12 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                     value={url}
                     onChange={(e) => setUrl(e.target.value)}
                     placeholder="https://drive.google.com/file/... veya web linki"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    className="w-full px-3 py-2 bg-muted border border-border-strong rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-600 mb-1">
+                  <label className="block text-xs font-semibold text-fg-muted mb-1">
                     Hazırlayan / Yayınlayan (Opsiyonel)
                   </label>
                   <input
@@ -843,7 +844,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                     value={author}
                     onChange={(e) => setAuthor(e.target.value)}
                     placeholder="Ör: McKinsey & Company"
-                    className="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
+                    className="w-full px-3 py-2 bg-muted border border-border-strong rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-rose-500"
                   />
                 </div>
               </div>
@@ -855,11 +856,11 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
             <div className="space-y-4">
               <div>
                 <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-fg-muted">
                     Metin veya Karmaşık Link Listesi
                   </label>
                   {extractedBulkUrls.length > 0 && (
-                    <span className="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-100">
+                    <span className="text-xs font-semibold text-primary bg-primary-soft px-2.5 py-0.5 rounded-full border border-primary/30">
                       ✨ {extractedBulkUrls.length} adet URL otomatik tespit edildi
                     </span>
                   )}
@@ -871,7 +872,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                     value={bulkText}
                     onChange={(e) => setBulkText(e.target.value)}
                     placeholder="Mesaj, e-posta veya not metni yapıştırın... İçindeki YouTube, TikTok, Instagram, Twitter/X, Reddit, Makale linkleri otomatik bulunacaktır."
-                    className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-xs"
+                    className="w-full px-3.5 py-2.5 bg-muted border border-border-strong rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary font-mono text-xs"
                   />
                   <button
                     type="button"
@@ -881,7 +882,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                         setBulkText(text);
                       } catch (err) {}
                     }}
-                    className="absolute top-2 right-2 p-1.5 bg-white hover:bg-slate-100 border border-slate-200 rounded-lg text-slate-600 text-xs flex items-center space-x-1 shadow-sm"
+                    className="absolute top-2 right-2 p-1.5 bg-surface hover:bg-muted border border-border rounded-lg text-fg-muted text-xs flex items-center space-x-1 shadow-card"
                     title="Panodan Metin Yapıştır"
                   >
                     <ClipboardPaste className="w-3.5 h-3.5" />
@@ -892,15 +893,15 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
 
               {/* Extraction Action Button */}
               {extractedBulkUrls.length > 0 && (
-                <div className="flex items-center justify-between p-3 bg-indigo-50/70 border border-indigo-100 rounded-xl">
-                  <div className="text-xs text-indigo-900">
+                <div className="flex items-center justify-between p-3 bg-primary-soft/70 border border-primary/30 rounded-xl">
+                  <div className="text-xs text-primary-soft-fg">
                     <strong>{extractedBulkUrls.length} bağlantı bulundu.</strong> Başlık, açıklama ve kapak görselleri otomatik çekilsin mi?
                   </div>
                   <button
                     type="button"
                     onClick={handleBatchExtractAndFetch}
                     disabled={isFetchingBatch}
-                    className="px-3.5 py-2 bg-indigo-600 hover:bg-indigo-500 text-white font-medium text-xs rounded-xl flex items-center space-x-1.5 shadow-sm transition-colors shrink-0 disabled:opacity-50"
+                    className="px-3.5 py-2 bg-primary hover:bg-primary text-white font-medium text-xs rounded-xl flex items-center space-x-1.5 shadow-card transition-colors shrink-0 disabled:opacity-50"
                   >
                     {isFetchingBatch ? (
                       <>
@@ -920,7 +921,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
               {/* Extracted Bulk Items Preview List */}
               {bulkItems.length > 0 && (
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+                  <div className="flex items-center justify-between text-xs font-bold text-fg">
                     <span>Otomatik Ayıklanan Kartlar ({bulkItems.length})</span>
                     <div className="flex items-center space-x-3">
                       <button
@@ -941,21 +942,21 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                       <button
                         type="button"
                         onClick={() => setBulkItems([])}
-                        className="text-slate-400 hover:text-rose-600 font-normal hover:underline"
+                        className="text-fg-subtle hover:text-rose-600 font-normal hover:underline"
                       >
                         Listeyi Temizle
                       </button>
                     </div>
                   </div>
 
-                  <div className="max-h-56 overflow-y-auto space-y-2 border border-slate-200 rounded-xl p-2 bg-slate-50/50">
+                  <div className="max-h-56 overflow-y-auto space-y-2 border border-border rounded-xl p-2 bg-muted/50">
                     {bulkItems.map((item) => (
                       <div
                         key={item.id}
-                        className="p-2.5 bg-white border border-slate-200/90 rounded-lg shadow-sm flex items-start space-x-3 text-xs"
+                        className="p-2.5 bg-surface border border-border/90 rounded-lg shadow-card flex items-start space-x-3 text-xs"
                       >
                         {/* Thumbnail or Platform Icon */}
-                        <div className="w-14 h-14 rounded-md bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center border border-slate-200">
+                        <div className="w-14 h-14 rounded-md bg-muted overflow-hidden shrink-0 flex items-center justify-center border border-border">
                           {item.thumbnail_url ? (
                             <img src={item.thumbnail_url} alt="" referrerPolicy="no-referrer" className="w-full h-full object-cover" />
                           ) : (
@@ -966,11 +967,11 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                         {/* Editable Title & Info */}
                         <div className="flex-1 min-w-0 space-y-1">
                           <div className="flex items-center space-x-2">
-                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 border text-slate-700 flex items-center space-x-1">
+                            <span className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-muted border text-fg flex items-center space-x-1">
                               {getPlatformIcon(item.platform)}
                               <span>{PLATFORMS[item.platform]?.name || "Web"}</span>
                             </span>
-                            <span className="text-[10px] text-slate-400 truncate">{item.url}</span>
+                            <span className="text-[10px] text-fg-subtle truncate">{item.url}</span>
                           </div>
 
                           <input
@@ -978,16 +979,16 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                             value={item.title}
                             onChange={(e) => handleUpdateBulkTitle(item.id, e.target.value)}
                             placeholder="Kart Başlığı"
-                            className="w-full px-2 py-1 bg-slate-50 border border-slate-200 rounded text-xs font-semibold focus:outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500"
+                            className="w-full px-2 py-1 bg-muted border border-border rounded text-xs font-semibold focus:outline-none focus:bg-surface focus:ring-1 focus:ring-primary"
                           />
 
                           <div className="flex items-center space-x-2 pt-0.5">
-                            <span className="text-[10px] text-slate-400 font-semibold uppercase">Kategori:</span>
+                            <span className="text-[10px] text-fg-subtle font-semibold uppercase">Kategori:</span>
                             <input
                               type="text"
                               value={item.category || "Genel"}
                               onChange={(e) => handleUpdateBulkCategory(item.id, e.target.value)}
-                              className="px-2 py-0.5 text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md focus:outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500"
+                              className="px-2 py-0.5 text-[11px] font-semibold bg-primary-soft text-primary-soft-fg border border-primary/30 rounded-md focus:outline-none focus:bg-white focus:ring-1 focus:ring-primary"
                               placeholder="Kategori"
                             />
                           </div>
@@ -995,7 +996,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                           {item.tags && item.tags.length > 0 && (
                             <div className="flex flex-wrap gap-1 pt-0.5">
                               {item.tags.map((t, idx) => (
-                                <span key={idx} className="px-1.5 py-0.5 bg-slate-100 border border-slate-200 text-slate-600 rounded text-[10px]">
+                                <span key={idx} className="px-1.5 py-0.5 bg-muted border border-border text-fg-muted rounded text-[10px]">
                                   #{t}
                                 </span>
                               ))}
@@ -1003,7 +1004,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                           )}
 
                           {item.description && (
-                            <p className="text-[11px] text-slate-500 line-clamp-1 pt-0.5">
+                            <p className="text-[11px] text-fg-muted line-clamp-1 pt-0.5">
                               {item.description}
                             </p>
                           )}
@@ -1012,7 +1013,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                         <button
                           type="button"
                           onClick={() => handleRemoveBulkItem(item.id)}
-                          className="p-1 text-slate-300 hover:text-rose-600 rounded transition-colors"
+                          className="p-1 text-fg-muted hover:text-rose-600 rounded transition-colors"
                           title="Bu linki kaldır"
                         >
                           <Trash2 className="w-4 h-4" />
@@ -1024,8 +1025,8 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
               )}
 
               {/* Shared Note for Bulk Items */}
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl space-y-1">
-                <label className="block text-xs font-semibold text-slate-700">
+              <div className="p-3 bg-muted border border-border rounded-xl space-y-1">
+                <label className="block text-xs font-semibold text-fg">
                   Ortak Not / Fikir (Tüm Toplu Kartlara Eklenir - İsteğe Bağlı)
                 </label>
                 <input
@@ -1033,24 +1034,24 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
                   placeholder="Ör: Bu gruptaki videoları hafta sonu projesinde inceleyeceğim."
-                  className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-xs"
+                  className="w-full px-3 py-1.5 bg-surface border border-border-strong rounded-lg text-xs"
                 />
               </div>
             </div>
           )}
 
           {/* Category & Tags section with AI suggestion button */}
-          <div className="p-3.5 bg-slate-100/70 rounded-xl space-y-3">
+          <div className="p-3.5 bg-muted/70 rounded-xl space-y-3">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-700 flex items-center space-x-1">
-                <Tag className="w-3.5 h-3.5 text-indigo-500" />
+              <span className="text-xs font-bold text-fg flex items-center space-x-1">
+                <Tag className="w-3.5 h-3.5 text-primary" />
                 <span>Kategorizasyon & Etiketler</span>
               </span>
               <button
                 type="button"
                 onClick={handleAiCategorize}
                 disabled={isAiCategorizing || (!title && !note && bulkItems.length === 0)}
-                className="px-3 py-1 bg-gradient-to-r from-indigo-600 to-indigo-600 hover:from-indigo-500 hover:to-indigo-500 text-white font-medium text-xs rounded-lg flex items-center space-x-1 shadow-sm transition-all disabled:opacity-50"
+                className="px-3 py-1 bg-primary hover:bg-primary-hover text-white font-medium text-xs rounded-lg flex items-center space-x-1 shadow-card transition-all disabled:opacity-50"
               >
                 {isAiCategorizing ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1063,7 +1064,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
+                <label className="block text-xs font-medium text-fg-muted mb-1">
                   Kategori
                 </label>
                 <input
@@ -1071,12 +1072,12 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   placeholder="ör: Yazılım & AI, Tasarım, Üretkenlik"
-                  className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-1.5 bg-surface border border-border-strong rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-600 mb-1">
+                <label className="block text-xs font-medium text-fg-muted mb-1">
                   Etiketler (Virgül veya Enter)
                 </label>
                 <input
@@ -1085,7 +1086,7 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                   onChange={(e) => setTagInput(e.target.value)}
                   onKeyDown={handleAddTag}
                   placeholder="yazılım, ilham, proje..."
-                  className="w-full px-3 py-1.5 bg-white border border-slate-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  className="w-full px-3 py-1.5 bg-surface border border-border-strong rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary"
                 />
               </div>
             </div>
@@ -1096,13 +1097,13 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
                 {tags.map((t) => (
                   <span
                     key={t}
-                    className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-indigo-100 text-indigo-800 border border-indigo-200"
+                    className="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-medium bg-primary-soft text-primary-soft-fg border border-primary/30"
                   >
                     #{t}
                     <button
                       type="button"
                       onClick={() => handleRemoveTag(t)}
-                      className="ml-1 text-indigo-500 hover:text-indigo-800"
+                      className="ml-1 text-primary hover:text-primary-soft-fg"
                     >
                       &times;
                     </button>
@@ -1113,18 +1114,18 @@ export const AddCardModal: React.FC<AddCardModalProps> = ({
           </div>
 
           {/* Footer Actions */}
-          <div className="pt-2 flex items-center justify-end space-x-3 border-t border-slate-100">
+          <div className="pt-2 flex items-center justify-end space-x-3 border-t border-border">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-600 hover:text-slate-900 rounded-xl hover:bg-slate-100 transition-colors"
+              className="px-4 py-2 text-sm font-medium text-fg-muted hover:text-fg rounded-xl hover:bg-muted transition-colors"
             >
               İptal
             </button>
             <button
               type="submit"
               disabled={isFetchingBatch || (addMode === "bulk" && extractedBulkUrls.length === 0 && bulkItems.length === 0)}
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 text-white font-semibold text-sm rounded-xl flex items-center space-x-2 shadow-md shadow-indigo-600/30 transition-all disabled:opacity-50"
+              className="px-5 py-2.5 bg-primary hover:bg-primary active:bg-primary-hover text-white font-semibold text-sm rounded-xl flex items-center space-x-2 shadow-md shadow-primary/30 transition-all disabled:opacity-50"
             >
               {isFetchingBatch ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
